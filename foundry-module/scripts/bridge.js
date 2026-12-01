@@ -487,6 +487,25 @@ const COMMANDS = {
     return { name: actor?.name ?? name, linked: Boolean(actor) };
   },
 
+  // dry-run check for pre-flight: validates scene match, actor existence, and portrait art without activating anything
+  async validateEncounter({ scene = "", npcs = [] }) {
+    const matches = scene ? game.scenes.filter((s) => s.id === scene || s.name.trim().toLowerCase() === scene.trim().toLowerCase()) : [];
+    const sceneStatus = !scene
+      ? { ok: true, skipped: true }
+      : matches.length === 1
+        ? { ok: true, name: matches[0].name, id: matches[0].id }
+        : { ok: false, error: matches.length ? `More than one scene named ${scene}` : `No Foundry scene named ${scene}` };
+    const npcChecks = npcs.map((target) => {
+      const name = target.split("/").pop();
+      const actor = findActor(name);
+      if (!actor) return { target, name, ok: false, missing: true, error: `No actor named ${name}` };
+      const src = [actor.img, actor.prototypeToken?.texture?.src].find((img) => !isDefaultImage(img));
+      if (!src) return { target, name: actor.name, ok: false, noArt: true, error: `${actor.name} has no artwork` };
+      return { target, name: actor.name, ok: true };
+    });
+    return { ok: sceneStatus.ok && npcChecks.every((n) => n.ok), scene: sceneStatus, npcs: npcChecks };
+  },
+
   // an NPC's or player character's portrait, for the showcase
   async loadEncounter({ scene = "", npcs = [] }) {
     const matches = scene ? game.scenes.filter((s) => s.id === scene || s.name.trim().toLowerCase() === scene.trim().toLowerCase()) : [];

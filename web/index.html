@@ -74,25 +74,42 @@
   .showcase-link { display: inline-flex; vertical-align: -0.15em; margin-left: 0.2em; padding: 0.1em; border-radius: 0.25rem; color: var(--color-secondary); opacity: 0.6; cursor: pointer; }
   .showcase-link:hover { opacity: 1; background: var(--color-base-300); }
   .showcase-link svg { width: 0.95em; height: 0.95em; }
+  /* pipeline stepper scrollbar */
+  .stepper-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--color-secondary) 35%, transparent) transparent; }
 </style>
 </head>
 <body class="min-h-screen bg-base-200">
 <header class="navbar sticky top-0 z-10 gap-3 flex-wrap bg-base-100/95 backdrop-blur border-b border-secondary/30 shadow-lg px-4">
-  <h1 class="font-display text-xl font-bold tracking-widest text-secondary mr-2">DM Companion</h1>
+  <button id="brand-home" type="button" class="font-display text-xl font-bold tracking-widest text-secondary mr-2 cursor-pointer hover:opacity-85">DM Companion</button>
 
-  <nav>
-    <ul id="nav" class="menu menu-horizontal menu-sm gap-1 p-0 font-display tracking-wide">
-      <li><a data-view="scenes">Scenes</a></li>
-      <li><a data-view="initiative">Initiative</a></li>
-      <li><a data-view="encounters">Encounters</a></li>
-      <li><a data-view="players">Players</a></li>
-      <li><a data-view="npcs">NPCs</a></li>
-      <li><a data-view="map">Map</a></li>
-      <li><a data-view="notes">Notes</a></li>
-      <li><a data-view="improv">Improv</a></li>
-      <li><a data-view="clocks">Clocks</a></li>
-      <li><a data-view="showcase">Showcase</a></li>
-    </ul>
+  <nav class="flex items-center gap-2">
+    <button id="nav-pipeline" type="button" data-view="pipeline" class="btn btn-sm font-display tracking-wide">
+      <span>Pipeline</span>
+      <span id="nav-pipeline-step" class="badge badge-xs badge-secondary badge-soft">1/8</span>
+    </button>
+
+    <details id="tools-menu" class="dropdown">
+      <summary id="tools-summary" class="btn btn-sm btn-ghost font-display tracking-wide">
+        <span id="tools-label">Tools</span>
+        <svg class="h-3 w-3" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <ul id="nav" class="menu dropdown-content z-20 mt-2 w-52 rounded-box border border-secondary/20 bg-base-100 p-2 shadow-xl font-display tracking-wide">
+        <li class="menu-title text-[10px] uppercase tracking-[0.2em] text-secondary/60">Table &amp; Foundry</li>
+        <li><a data-view="scenes">Scenes</a></li>
+        <li><a data-view="initiative">Initiative</a></li>
+        <li><a data-view="showcase">Showcase</a></li>
+        <li><a data-view="clocks">Clocks</a></li>
+        <li><a data-view="improv">Improv</a></li>
+        <li class="menu-title mt-1 text-[10px] uppercase tracking-[0.2em] text-secondary/60">Vault &amp; Prep</li>
+        <li><a data-view="encounters">Encounters</a></li>
+        <li><a data-view="notes">Notes</a></li>
+        <li><a data-view="players">Players</a></li>
+        <li><a data-view="npcs">NPCs</a></li>
+        <li><a data-view="map">Map</a></li>
+      </ul>
+    </details>
+
+    <button id="nav-settings" type="button" data-view="settings" class="btn btn-sm btn-ghost font-display tracking-wide">Settings</button>
   </nav>
 
   <details id="actions" class="dropdown">
@@ -114,13 +131,15 @@
     <select id="session-select"></select>
   </label>
 
-  <div class="flex gap-2">
+  <div class="flex items-center gap-2">
     <span id="server-status" class="badge badge-soft badge-error gap-1">
       <span class="status status-error"></span><span>Server</span>
     </span>
     <span id="foundry-status" class="badge badge-soft badge-error gap-1">
       <span class="status status-error"></span><span>Foundry</span>
     </span>
+    <button id="debug-toggle" type="button" class="btn btn-xs btn-ghost font-display tracking-wide" title="Toggle Debug Mode (dry-run: log Obsidian & Foundry writes without applying)">Debug</button>
+    <button id="debug-log-btn" type="button" class="btn btn-xs btn-warning btn-soft hidden font-display tracking-wide" title="Open Debug Dry-Run Log">Log (<span id="debug-log-count">0</span>)</button>
   </div>
   <div id="search-box" class="relative ml-auto w-full sm:w-80">
     <label class="input w-full">
@@ -130,6 +149,15 @@
     <ul id="search-results" class="absolute inset-x-0 top-full z-50 mt-1 hidden max-h-80 overflow-y-auto rounded-box border border-secondary/20 bg-base-100 p-1 shadow-lg"></ul>
   </div>
 </header>
+
+<div id="debug-banner" class="hidden border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm text-warning">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
+    <span class="badge badge-sm badge-warning font-display font-bold tracking-wider">DEBUG</span>
+    <span class="flex-1 min-w-56">Dry-run active — Obsidian writes &amp; Foundry mutations are logged to <code id="debug-banner-path" class="rounded bg-base-300 px-1.5 py-0.5 text-xs text-base-content">data/debug.jsonl</code> instead of applied. Local state changes stay in-memory only.</span>
+    <button id="debug-banner-log" type="button" class="btn btn-xs btn-warning btn-outline font-display">View Log (<span id="debug-banner-count">0</span>)</button>
+    <button id="debug-banner-off" type="button" class="btn btn-xs btn-ghost text-warning">Exit Debug</button>
+  </div>
+</div>
 
 <main id="view" class="p-4"></main>
 <!-- relationship map graph: kept outside #view so re-renders don't detach it -->
@@ -193,6 +221,29 @@
   <div id="drawer-body" class="md flex-1 overflow-y-auto p-5"></div>
 </aside>
 
+<dialog id="debug-modal" class="modal">
+  <div class="modal-box flex max-h-[85vh] w-11/12 max-w-4xl flex-col border border-warning/40 bg-base-100 p-0">
+    <div class="flex flex-wrap items-center gap-2 border-b border-secondary/20 px-4 py-3">
+      <div class="min-w-0 flex-1">
+        <h3 class="font-display text-lg font-semibold tracking-wide text-warning">Debug Dry-Run Log</h3>
+        <div id="debug-modal-path" class="truncate text-xs text-base-content/55"></div>
+      </div>
+      <div id="debug-filters" class="join">
+        <button type="button" data-filter="all" class="btn btn-xs join-item">All</button>
+        <button type="button" data-filter="obsidian" class="btn btn-xs join-item">Obsidian</button>
+        <button type="button" data-filter="foundry" class="btn btn-xs join-item">Foundry</button>
+      </div>
+      <button id="debug-copy" type="button" class="btn btn-xs btn-ghost">Copy JSON</button>
+      <button id="debug-clear" type="button" class="btn btn-xs btn-ghost text-error">Clear</button>
+      <button id="debug-close" type="button" class="btn btn-xs btn-ghost btn-square" title="Close">
+        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="debug-modal-body" class="flex-1 overflow-y-auto p-4"></div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
 <div id="toast" class="toast toast-center toast-bottom hidden z-30">
   <div id="toast-alert" class="alert alert-success"><span id="toast-text"></span></div>
 </div>
@@ -224,11 +275,50 @@
     showcaseView: "corner", // where Foundry shows it: "corner" (top right) or "fullscreen"
     drawer: [], // stack of linked notes open in the drawer: {target, heading, note}
     openEncounters: new Set(), // expanded encounter names
+    pipeline: {
+      step: 1,
+      completedSteps: [],
+      ai: { harness: "agy", model: "", binary: "", customCommand: "", customInstructions: "" },
+      recapSources: [],
+      recap: { playerRecap: "", dmThreads: [], cliffhanger: "", suggestedStrongStart: "", generatedFrom: [], updatedAt: "" },
+      partyFocus: [],
+      strongStart: { text: "", scene: "" },
+      secrets: [],
+      encounterChecks: {},
+      preflight: { landingScene: "" },
+      scratchpad: [],
+      debrief: { stars: "", wishes: "", nextDirection: "", summary: "" },
+    },
+    aiHarnesses: null, // available CLI harnesses from /api/llm/harnesses
+    aiModels: {}, // key ("harness|binary") -> { models: [{id, label}], source, error? }
+    aiModelsLoading: new Set(),
+    debug: false, // dry-run mode: blocks Obsidian & Foundry writes, logs to data/debug.jsonl
+    debugLogCount: 0,
+    debugLogPath: "data/debug.jsonl",
+    debugEntries: null,
+    debugFilter: "all",
+    pipelineUi: {
+      showAiSettings: false,
+      recapPreview: false,
+      recapExtra: "",
+      threadDraft: { title: "", detail: "" },
+      secretDraft: "",
+      editingEncounter: null, // { path, scene, npcs }
+      preflightChecks: null, // map of encounter name -> validation result
+      cockpitTab: "flow", // flow | initiative | scenes | improv | note
+      scratchKind: "npc",
+      scratchText: "",
+      promoteItem: null, // { id, name, race, occupation, faction, location, notes }
+      nextSessionName: null,
+      carryUnrevealed: true,
+    },
   };
   const pendingRequests = new Map();
   let socket;
   let requestCounter = 0;
-  let currentView = "scenes";
+  let currentView = "pipeline";
+  let pipelineSaveTimer = null;
+  let lastPipelineJson = "";
 
   const $ = (id) => document.getElementById(id);
 
@@ -258,6 +348,14 @@
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     star: '<path d="M11.5 2.9a.6.6 0 0 1 1 0l2.6 5.3 5.8.8a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.8.6L12 17.8l-5.2 2.7a.6.6 0 0 1-.8-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.8z"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
+    save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   };
 
   // Foundry core icons offered for custom entries
@@ -300,6 +398,34 @@
       state.showcase = msg.showcase?.items || [];
       state.showcaseLayout = msg.showcase?.layout || "column";
       state.showcaseView = msg.showcase?.view || "corner";
+      if (msg.pipeline) {
+        state.pipeline = msg.pipeline;
+        lastPipelineJson = JSON.stringify(msg.pipeline);
+        ensureAiModelsLoaded();
+      }
+      state.debug = Boolean(msg.debug);
+      state.debugLogCount = Number(msg.debugLogCount || 0);
+      if (msg.debugLogPath) state.debugLogPath = msg.debugLogPath;
+    } else if (msg.type === "debugEntry") {
+      state.debugLogCount = Number(msg.count ?? state.debugLogCount + 1);
+      if (Array.isArray(state.debugEntries) && msg.entry) {
+        state.debugEntries = [msg.entry, ...state.debugEntries].slice(0, 500);
+      }
+      updateDebugChrome();
+      if ($("debug-modal").open) renderDebugModal();
+      return;
+    } else if (msg.type === "debugCleared") {
+      state.debugLogCount = 0;
+      state.debugEntries = [];
+      updateDebugChrome();
+      if ($("debug-modal").open) renderDebugModal();
+      return;
+    } else if (msg.type === "pipeline") {
+      const incoming = JSON.stringify(msg.pipeline);
+      if (incoming === lastPipelineJson) return; // echo of our own local edit; avoid interrupting typing
+      state.pipeline = msg.pipeline;
+      lastPipelineJson = incoming;
+      ensureAiModelsLoaded();
     } else if (msg.type === "showcase") {
       state.showcase = msg.showcase.items;
       state.showcaseLayout = msg.showcase.layout;
@@ -337,7 +463,10 @@
     const reply = await sendCommand(command, args);
     if (key) state.pending.delete(key);
     if (!reply.ok) toast(reply.error, true);
-    else if (success) toast(typeof success === "function" ? success(reply.result) : success);
+    else if (reply.dryRun) {
+      const msg = success ? (typeof success === "function" ? success(reply.result) : success) : `Logged ${command}`;
+      toast(`[Debug] ${msg}`);
+    } else if (success) toast(typeof success === "function" ? success(reply.result) : success);
     render();
     return reply;
   }
@@ -372,6 +501,7 @@
 
   document.addEventListener("click", (event) => {
     if (!$("actions").contains(event.target)) $("actions").open = false;
+    if (!$("tools-menu").contains(event.target)) $("tools-menu").open = false;
   });
 
   $("session-select").addEventListener("change", (event) => {
@@ -380,16 +510,33 @@
 
   // ------------------------------------------------------------- navigation
 
+  const TOOL_LABELS = {
+    scenes: "Scenes", initiative: "Initiative", encounters: "Encounters",
+    players: "Players", npcs: "NPCs", map: "Map", notes: "Notes",
+    improv: "Improv", clocks: "Clocks", showcase: "Showcase",
+  };
+
   function setView(view) {
     currentView = view;
     try { localStorage.setItem("dmc-view", view); } catch {}
     $("search").value = "";
+    $("tools-menu").open = false;
+    if (view === "pipeline") {
+      loadPlayers();
+      loadNpcs();
+      if (state.pipeline.step === 6) loadImprov();
+    }
+    if (view === "settings") loadAiHarnesses();
     if (view === "npcs" || view === "showcase") loadNpcs();
     if (view === "players" || view === "initiative" || view === "showcase") loadPlayers();
     if (view === "map") loadRelations();
     if (view === "improv") loadImprov();
     render();
   }
+
+  $("brand-home").addEventListener("click", () => setView("pipeline"));
+  $("nav-pipeline").addEventListener("click", () => setView("pipeline"));
+  $("nav-settings").addEventListener("click", () => setView("settings"));
 
   $("nav").addEventListener("click", (event) => {
     const link = event.target.closest("[data-view]");
@@ -398,8 +545,8 @@
 
   // ----------------------------------------------------------------- render
 
-  const VIEWS = { scenes: renderScenes, initiative: renderInitiative, encounters: renderEncounters, players: renderPlayers, npcs: renderNpcs, notes: renderNotes, improv: renderImprov, map: renderMap, clocks: renderClocks, showcase: renderShowcase };
-  const OFFLINE_VIEWS = new Set(["encounters", "players", "npcs", "notes", "improv", "map", "clocks", "showcase"]);
+  const VIEWS = { pipeline: renderPipeline, settings: renderSettings, scenes: renderScenes, initiative: renderInitiative, encounters: renderEncounters, players: renderPlayers, npcs: renderNpcs, notes: renderNotes, improv: renderImprov, map: renderMap, clocks: renderClocks, showcase: renderShowcase };
+  const OFFLINE_VIEWS = new Set(["pipeline", "settings", "encounters", "players", "npcs", "notes", "improv", "map", "clocks", "showcase"]);
   const SEARCH_VIEWS = { scenes: "Search scenes…", npcs: "Search NPCs…", map: "Find on the map…", improv: "Filter tables…", showcase: "Find an NPC or player to add…" }; // views that work without Foundry
 
   function setStatus(id, on, label) {
@@ -409,11 +556,125 @@
     badge.lastElementChild.textContent = label;
   }
 
+  function updateDebugChrome() {
+    const toggle = $("debug-toggle");
+    toggle.className = `btn btn-xs font-display tracking-wide ${state.debug ? "btn-warning" : "btn-ghost text-base-content/70"}`;
+    toggle.textContent = state.debug ? "Debug ON" : "Debug";
+    const showLogBtn = state.debug || state.debugLogCount > 0;
+    $("debug-log-btn").classList.toggle("hidden", !showLogBtn);
+    $("debug-log-count").textContent = String(state.debugLogCount);
+    $("debug-banner").classList.toggle("hidden", !state.debug);
+    $("debug-banner-count").textContent = String(state.debugLogCount);
+    $("debug-banner-path").textContent = state.debugLogPath || "data/debug.jsonl";
+  }
+
+  function setDebugMode(enabled) {
+    if (socket?.readyState !== WebSocket.OPEN) return toast("Not connected to server", true);
+    socket.send(JSON.stringify({ type: "setDebug", enabled: Boolean(enabled) }));
+    toast(enabled ? "Debug Mode ON — writes logged to data/debug.jsonl" : "Debug Mode OFF — restored saved state");
+  }
+
+  async function openDebugModal() {
+    $("debug-modal").showModal();
+    $("debug-modal-path").textContent = state.debugLogPath || "data/debug.jsonl";
+    $("debug-modal-body").replaceChildren(emptyState("Loading debug log…", true));
+    try {
+      const data = await getJson("/api/debug/log?limit=200");
+      state.debugEntries = data.entries || [];
+      state.debugLogCount = Number(data.count || state.debugEntries.length);
+      if (data.path) state.debugLogPath = data.path;
+      updateDebugChrome();
+      renderDebugModal();
+    } catch (err) {
+      $("debug-modal-body").replaceChildren(emptyState(`Couldn't load debug log: ${err.message}`));
+    }
+  }
+
+  function renderDebugModal() {
+    $("debug-modal-path").textContent = state.debugLogPath || "data/debug.jsonl";
+    $("debug-filters").querySelectorAll("[data-filter]").forEach((btn) => {
+      btn.className = `btn btn-xs join-item ${btn.dataset.filter === state.debugFilter ? "btn-warning" : "btn-outline btn-warning"}`;
+    });
+    const body = $("debug-modal-body");
+    body.replaceChildren();
+    const all = state.debugEntries || [];
+    const entries = state.debugFilter === "all" ? all : all.filter((e) => e.target === state.debugFilter);
+    if (!entries.length) {
+      body.append(emptyState(all.length ? `No ${state.debugFilter} entries recorded.` : "No dry-run actions logged yet. Turn on Debug Mode and trigger a vault write or Foundry action."));
+      return;
+    }
+    const list = el("div", "flex flex-col gap-2");
+    for (const entry of entries) {
+      const det = el("details", "collapse collapse-arrow rounded-box border border-secondary/20 bg-base-200/50");
+      const sum = el("summary", "collapse-title py-2.5 pr-10 text-sm");
+      const row = el("div", "flex flex-wrap items-center gap-2");
+      const badgeCls = entry.target === "obsidian" ? "badge-primary" : "badge-secondary";
+      row.append(el("span", `badge badge-xs ${badgeCls} uppercase`, entry.target));
+      row.append(el("span", "font-mono text-xs text-base-content/70", entry.action));
+      row.append(el("span", "flex-1 min-w-40 font-medium text-base-content", entry.summary));
+      row.append(el("span", "text-xs text-base-content/45 font-mono", (entry.ts || "").replace("T", " ").replace("+00:00", "Z")));
+      sum.append(row);
+      det.append(sum);
+
+      const content = el("div", "collapse-content flex flex-col gap-2 text-xs");
+      if (entry.path) {
+        content.append(el("div", "font-mono text-base-content/60", `Path: ${entry.path}`));
+      }
+      if (entry.diff) {
+        const pre = el("pre", "max-h-72 overflow-auto rounded bg-base-300 p-3 font-mono text-xs leading-relaxed text-base-content/90 whitespace-pre-wrap");
+        pre.textContent = entry.diff;
+        content.append(pre);
+      }
+      if (entry.payload !== undefined) {
+        const pre = el("pre", "max-h-72 overflow-auto rounded bg-base-300 p-3 font-mono text-xs leading-relaxed text-base-content/90 whitespace-pre-wrap");
+        pre.textContent = JSON.stringify(entry.payload, null, 2);
+        content.append(pre);
+      }
+      det.append(content);
+      list.append(det);
+    }
+    body.append(list);
+  }
+
+  async function clearDebugLog() {
+    try {
+      await postJson("/api/debug/clear", {});
+      toast("Debug log cleared");
+    } catch (err) {
+      toast(`Couldn't clear log: ${err.message}`, true);
+    }
+  }
+
+  $("debug-toggle").onclick = () => setDebugMode(!state.debug);
+  $("debug-banner-off").onclick = () => setDebugMode(false);
+  $("debug-log-btn").onclick = openDebugModal;
+  $("debug-banner-log").onclick = openDebugModal;
+  $("debug-close").onclick = () => $("debug-modal").close();
+  $("debug-clear").onclick = clearDebugLog;
+  $("debug-copy").onclick = () => {
+    const payload = JSON.stringify(state.debugEntries || [], null, 2);
+    navigator.clipboard.writeText(payload).then(() => toast("Copied debug log JSON"), () => toast("Couldn't copy", true));
+  };
+  $("debug-filters").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-filter]");
+    if (!btn) return;
+    state.debugFilter = btn.dataset.filter;
+    renderDebugModal();
+  });
+
   function render() {
     setStatus("server-status", state.connected, "Server");
     setStatus("foundry-status", state.foundryConnected,
       state.foundryConnected && state.foundry.world ? `Foundry · ${state.foundry.world}` : "Foundry");
-    document.querySelectorAll("[data-needs-foundry]").forEach((li) => li.classList.toggle("menu-disabled", !state.foundryConnected));
+    updateDebugChrome();
+    document.querySelectorAll("[data-needs-foundry]").forEach((li) => li.classList.toggle("menu-disabled", !state.foundryConnected && !state.debug));
+    const onPipeline = currentView === "pipeline";
+    const onSettings = currentView === "settings";
+    $("nav-pipeline").className = `btn btn-sm font-display tracking-wide ${onPipeline ? "btn-primary" : "btn-ghost"}`;
+    $("nav-pipeline-step").textContent = `${state.pipeline?.step || 1}/8`;
+    $("nav-settings").className = `btn btn-sm font-display tracking-wide ${onSettings ? "btn-primary" : "btn-ghost"}`;
+    $("tools-summary").className = `btn btn-sm font-display tracking-wide ${TOOL_LABELS[currentView] ? "btn-secondary btn-outline" : "btn-ghost"}`;
+    $("tools-label").textContent = TOOL_LABELS[currentView] ? `Tools · ${TOOL_LABELS[currentView]}` : "Tools";
     $("nav").querySelectorAll("[data-view]").forEach((a) => a.classList.toggle("menu-active", a.dataset.view === currentView));
     $("search-box").classList.toggle("hidden", !SEARCH_VIEWS[currentView]);
     $("search").placeholder = SEARCH_VIEWS[currentView] || "";
@@ -555,6 +816,7 @@
 
   function button(label, className, onClick, { iconPath, key, title, disabled } = {}) {
     const btn = el("button", `btn ${className}`);
+    btn.type = "button";
     if (iconPath) btn.append(icon(iconPath));
     if (label) btn.append(el("span", "", label));
     if (title) btn.title = title;
@@ -676,7 +938,7 @@
     const image = note.image ? { name: note.image.split("/").pop(), data: await imageDataUrl(note.image) } : null;
     const reply = await sendCommand("syncNpc", { name: note.name, biography: biographyHtml(note.markdown), stats: note.stats, image });
     if (!reply.ok) throw new Error(reply.error);
-    return reply.result;
+    return { ...reply.result, dryRun: Boolean(reply.dryRun) };
   }
 
   function syncNpcButton(n) {
@@ -686,15 +948,16 @@
       state.pending.add(key);
       render();
       try {
-        const { name, created, fields, imageSet } = await syncNpc(n.target);
+        const res = await syncNpc(n.target);
+        const { name, created, fields, imageSet, dryRun } = res;
         const extras = [fields && `${fields} stat${fields === 1 ? "" : "s"}`, imageSet && "image"].filter(Boolean);
-        toast(`${created ? "Created" : "Updated"} ${name} in Foundry${extras.length ? ` (${extras.join(" + ")} from the note)` : ""}`);
+        toast(`${dryRun ? "[Debug] Would sync" : created ? "Created" : "Updated"} ${name} in Foundry${extras.length ? ` (${extras.join(" + ")} from the note)` : ""}`);
       } catch (err) {
         toast(`Couldn't sync ${n.name}: ${err.message}`, true);
       }
       state.pending.delete(key);
       render();
-    }, { iconPath: ICONS.sync, key, title: state.foundryConnected ? "Sync to Foundry (creates the NPC if missing)" : "Connect Foundry to sync", disabled: !state.foundryConnected });
+    }, { iconPath: ICONS.sync, key, title: (state.foundryConnected || state.debug) ? "Sync to Foundry (creates the NPC if missing)" : "Connect Foundry to sync", disabled: !state.foundryConnected && !state.debug });
   }
 
   async function imageDataUrl(path) {
@@ -1047,9 +1310,9 @@
   // pick up edits made in Obsidian when coming back to the app
   window.addEventListener("focus", () => {
     loadNpcs();
-    if (currentView === "players" || currentView === "showcase") loadPlayers();
+    if (currentView === "pipeline" || currentView === "players" || currentView === "showcase") loadPlayers();
     if (currentView === "map") loadRelations();
-    if (currentView === "improv") loadImprov();
+    if (currentView === "improv" || (currentView === "pipeline" && state.pipeline.step === 6)) loadImprov();
   });
 
   function inlineHtml(text) {
@@ -1167,6 +1430,12 @@
       name.title = "Roll a new name";
       name.onclick = () => { roll(nameTitle); render(); };
       head.append(name, el("span", "flex-1"));
+      head.append(button("+ Scratchpad", "btn-xs btn-outline btn-secondary", () => {
+        const [npcName, ...vals] = state.improvNpc.map((t) => state.improvRolls[t]?.text || "");
+        const details = state.improvNpc.slice(1).map((t, i) => `${npcLabel(t)}: ${vals[i]}`).join("; ");
+        addScratchItem("npc", `${npcName} — ${details}`);
+        toast(`Added ${npcName} to live scratchpad`);
+      }, { title: "Log this improvised NPC to the pipeline scratchpad" }));
       head.append(button("Copy", "btn-xs btn-ghost", copyImprovNpc, { title: "Copy as Markdown for a note" }));
       head.append(button("", "btn-xs btn-ghost btn-square", () => { state.improvNpc = null; render(); }, { iconPath: ICONS.close, title: "Dismiss" }));
       card.append(head);
@@ -1764,14 +2033,18 @@
       }
       if (!reply.ok) throw new Error(reply.error);
       if (reply.result.missing?.length) throw new Error(`Actors still missing after sync: ${reply.result.missing.join(", ")}`);
-      const items = state.showcase.map((i) => ({ ...i }));
-      for (const { name, src } of reply.result.artwork) {
-        const existing = items.find((i) => i.src === src);
-        if (existing) existing.shown = true;
-        else items.push({ id: crypto.randomUUID(), name, src, shown: true });
+      if (reply.dryRun) {
+        toast(`[Debug] Would load ${e.title}`);
+      } else {
+        const items = state.showcase.map((i) => ({ ...i }));
+        for (const { name, src } of reply.result.artwork) {
+          const existing = items.find((i) => i.src === src);
+          if (existing) existing.shown = true;
+          else items.push({ id: crypto.randomUUID(), name, src, shown: true });
+        }
+        saveShowcase(items);
+        toast(`Loaded ${e.title}`);
       }
-      saveShowcase(items);
-      toast(`Loaded ${e.title}`);
     } catch (error) {
       toast(error.message, true);
     } finally {
@@ -1811,8 +2084,8 @@
     addShowcaseLinks(body);
     const load = button(state.pending.has(`encounter:${e.name}`) ? "Loading…" : "Load encounter",
       "btn-sm btn-secondary mb-3", () => loadEncounter(e),
-      { disabled: !state.foundryConnected || state.pending.has(`encounter:${e.name}`) || (!e.scene && !e.npcs?.length) });
-    load.title = !state.foundryConnected ? "Connect Foundry to load this encounter"
+      { disabled: (!state.foundryConnected && !state.debug) || state.pending.has(`encounter:${e.name}`) || (!e.scene && !e.npcs?.length) });
+    load.title = (!state.foundryConnected && !state.debug) ? "Connect Foundry to load this encounter"
       : !e.scene && !e.npcs?.length ? "Add Scene and NPCs fields to this note"
       : `Scene: ${e.scene || "unchanged"}; NPCs: ${(e.npcs || []).join(", ") || "none"}`;
     body.prepend(load);
@@ -1909,6 +2182,1695 @@
     if (event.key === "Escape" && state.drawer.length && !document.querySelector("dialog[open]")) closeDrawer();
   });
 
+  // --------------------------------------------------------------- pipeline
+
+  const PIPELINE_STEPS = [
+    { num: 1, phase: "Look Back", short: "Recap", title: "Recap & Loose Threads", subtitle: "Summarize previous session notes with your chosen AI harness and capture open hooks." },
+    { num: 2, phase: "Look Back", short: "Party & Clocks", title: "Party, World & Clocks", subtitle: "Spotlight player storylines, tick off-screen faction clocks, and check connections." },
+    { num: 3, phase: "Prep", short: "Start & Secrets", title: "Strong Start & Secrets", subtitle: "Open in motion and prep modular secrets & clues you can drop anywhere." },
+    { num: 4, phase: "Prep", short: "Encounters", title: "Encounters, Cast & Stakes", subtitle: "Verify Foundry Scene/NPC headers, edit encounter metadata, and sync NPCs." },
+    { num: 5, phase: "Stage & Play", short: "Pre-Flight", title: "Foundry Pre-Flight", subtitle: "Validate every encounter scene & portrait, stage showcase/clocks, and launch." },
+    { num: 6, phase: "Stage & Play", short: "Run Session", title: "Run Session — Live Cockpit", subtitle: "Load encounters, track initiative, reveal clues, roll improv, and capture live notes." },
+    { num: 7, phase: "Close Loop", short: "Debrief", title: "Debrief & Capture", subtitle: "Log Stars & Wishes, ask where the party heads next, and promote improv NPCs to the vault." },
+    { num: 8, phase: "Close Loop", short: "Archive", title: "Update World & Archive", subtitle: "Update clocks, clean Foundry, generate an archival summary, and start the next cycle." },
+  ];
+
+  async function loadAiHarnesses() {
+    try {
+      const data = await getJson("/api/llm/harnesses");
+      state.aiHarnesses = data.harnesses || [];
+    } catch {
+      state.aiHarnesses ??= [];
+    }
+    render();
+  }
+
+  function activeAiConfig() {
+    return {
+      harness: "agy", model: "", binary: "", customCommand: "", customInstructions: "",
+      ...(state.pipeline.ai || {}),
+    };
+  }
+
+  function aiModelsKey(cfg = activeAiConfig()) {
+    return `${cfg.harness || "agy"}|${(cfg.binary || "").trim()}`;
+  }
+
+  function ensureAiModelsLoaded(cfg = activeAiConfig()) {
+    const key = aiModelsKey(cfg);
+    if (state.aiModels[key] || state.aiModelsLoading.has(key)) return;
+    loadAiModels(cfg);
+  }
+
+  async function loadAiModels(cfg = activeAiConfig(), { refresh = false } = {}) {
+    const harness = cfg.harness || "agy";
+    const binary = (cfg.binary || "").trim();
+    const key = aiModelsKey({ harness, binary });
+    if (state.aiModelsLoading.has(key)) return;
+    state.aiModelsLoading.add(key);
+    render();
+    try {
+      const params = new URLSearchParams({ harness });
+      if (binary) params.set("binary", binary);
+      if (refresh) params.set("refresh", "1");
+      const data = await getJson(`/api/llm/models?${params}`);
+      state.aiModels[key] = data;
+      if (refresh && data.error) toast(data.error, true);
+    } catch (err) {
+      state.aiModels[key] = { harness, models: [], error: err.message };
+      if (refresh) toast(`Couldn't load models: ${err.message}`, true);
+    } finally {
+      state.aiModelsLoading.delete(key);
+      render();
+    }
+  }
+
+  function modelSelectControl() {
+    const cfg = activeAiConfig();
+    const key = aiModelsKey(cfg);
+    const loading = state.aiModelsLoading.has(key);
+    const entry = state.aiModels[key];
+    const models = entry?.models || [];
+    if (!entry && !loading) ensureAiModelsLoaded(cfg);
+
+    const wrap = el("div", "join items-center");
+    const sel = el("select", "select select-xs select-primary join-item max-w-52 font-sans");
+    sel.title = entry?.error ? `Model list error: ${entry.error}` : `Model for ${cfg.harness}`;
+    sel.disabled = loading && !models.length;
+
+    const defOpt = el("option", "", loading && !models.length ? "Loading models…" : "Model: Default");
+    defOpt.value = "";
+    defOpt.selected = !cfg.model;
+    sel.append(defOpt);
+
+    if (cfg.model && !models.some((m) => m.id === cfg.model)) {
+      const cur = el("option", "", cfg.model);
+      cur.value = cfg.model;
+      cur.selected = true;
+      sel.append(cur);
+    }
+    for (const m of models) {
+      const opt = el("option", "", m.label || m.id);
+      opt.value = m.id;
+      opt.selected = m.id === cfg.model;
+      sel.append(opt);
+    }
+    sel.onchange = () => savePipeline((pipe) => {
+      pipe.ai = { ...(pipe.ai || activeAiConfig()), model: sel.value };
+    });
+    wrap.append(sel);
+
+    if (cfg.harness !== "custom") {
+      wrap.append(button("", "btn-xs btn-outline btn-primary btn-square join-item", () => loadAiModels(cfg, { refresh: true }), {
+        iconPath: ICONS.sync,
+        title: `Refresh available ${cfg.harness} models`,
+        disabled: loading,
+      }));
+    }
+    return wrap;
+  }
+
+  const SCRATCH_KINDS = [
+    { id: "npc", label: "NPC", badge: "badge-secondary" },
+    { id: "loot", label: "Loot", badge: "badge-warning" },
+    { id: "world", label: "World", badge: "badge-primary" },
+    { id: "ruling", label: "Ruling", badge: "badge-info" },
+    { id: "note", label: "Note", badge: "badge-ghost" },
+  ];
+
+  async function postJson(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch {}
+    if (!res.ok) throw new Error(parsed?.error || text || `HTTP ${res.status}`);
+    return parsed ?? {};
+  }
+
+  function sendPipeline(next) {
+    lastPipelineJson = JSON.stringify(next);
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "setPipeline", pipeline: next }));
+    }
+  }
+
+  function savePipeline(mutator, { silent = false, debounced = false } = {}) {
+    const next = structuredClone(state.pipeline);
+    mutator(next);
+    state.pipeline = next;
+    clearTimeout(pipelineSaveTimer);
+    if (debounced) {
+      pipelineSaveTimer = setTimeout(() => sendPipeline(state.pipeline), 300);
+    } else {
+      sendPipeline(next);
+    }
+    if (!silent) render();
+  }
+
+  function goToStep(stepNum) {
+    const clamped = Math.max(1, Math.min(8, stepNum));
+    if (clamped === 2) loadPlayers();
+    if (clamped === 4) { loadNpcs(); }
+    if (clamped === 6) { loadPlayers(); loadNpcs(); loadImprov(); }
+    savePipeline((p) => { p.step = clamped; });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleStepDone(stepNum) {
+    savePipeline((p) => {
+      const set = new Set(p.completedSteps || []);
+      if (set.has(stepNum)) set.delete(stepNum);
+      else set.add(stepNum);
+      p.completedSteps = [...set].sort((a, b) => a - b);
+    });
+  }
+
+  function completeAndNext(stepNum) {
+    const nextStep = Math.min(8, stepNum + 1);
+    if (nextStep === 2) loadPlayers();
+    if (nextStep === 4) loadNpcs();
+    if (nextStep === 6) { loadPlayers(); loadNpcs(); loadImprov(); }
+    savePipeline((p) => {
+      const set = new Set(p.completedSteps || []);
+      set.add(stepNum);
+      p.completedSteps = [...set].sort((a, b) => a - b);
+      p.step = nextStep;
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function addScratchItem(kind, text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    savePipeline((p) => {
+      p.scratchpad.push({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        kind,
+        text: clean,
+        promoted: false,
+        ts: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      });
+    });
+  }
+
+  function defaultRecapSources() {
+    if (!state.sessions?.length) return [];
+    const idx = state.sessions.indexOf(state.session);
+    if (idx > 0) return [state.sessions[idx - 1]];
+    return [state.sessions[state.sessions.length - 1]];
+  }
+
+  function activeRecapSources() {
+    const valid = (state.pipeline.recapSources || []).filter((s) => state.sessions?.includes(s));
+    return valid.length ? valid : defaultRecapSources();
+  }
+
+  function suggestNextSessionName(current) {
+    if (!current) return "Session 1";
+    const m = current.match(/^(.*?)(\d+)(\D*)$/);
+    if (m) return `${m[1]}${Number(m[2]) + 1}`;
+    return `${current} (Next)`;
+  }
+
+  async function writeSessionSection(heading, content, key) {
+    if (!state.session) return toast("Pick a session in the header first", true);
+    state.pending.add(key);
+    render();
+    try {
+      const res = await postJson("/api/vault/session-section", { session: state.session, heading, content });
+      if (res.dryRun) {
+        toast(`[Debug] Logged ## ${heading} for ${res.path}`);
+      } else {
+        toast(`Wrote ## ${heading} to ${res.path}`);
+        // refresh cached session note in background
+        getJson(`/api/note?session=${encodeURIComponent(state.session)}`).then((n) => { state.note = n.markdown; }).catch(() => {});
+      }
+    } catch (err) {
+      toast(`Vault write failed: ${err.message}`, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  async function pullSessionSectionsIntoPipeline() {
+    if (!state.session) return toast("Pick a session in the header first", true);
+    const key = "pull-sections";
+    state.pending.add(key);
+    render();
+    try {
+      const { sections } = await getJson(`/api/pipeline/session-sections?session=${encodeURIComponent(state.session)}`);
+      const found = [];
+      savePipeline((p) => {
+        if (sections["Recap"]) { p.recap.playerRecap = sections["Recap"]; found.push("Recap"); }
+        if (sections["Strong Start"]) { p.strongStart.text = sections["Strong Start"]; found.push("Strong Start"); }
+        if (sections["Secrets & Clues"]) {
+          const parsed = sections["Secrets & Clues"].split(/\r?\n/).map((line, i) => {
+            const m = line.match(/^\s*[-*]\s*(?:\[( |x|X)\]\s*)?(.+)$/);
+            return m ? { id: `vs${Date.now()}_${i}`, text: m[2].trim(), revealed: (m[1] || "").toLowerCase() === "x" } : null;
+          }).filter(Boolean);
+          if (parsed.length) { p.secrets = parsed; found.push("Secrets & Clues"); }
+        }
+        if (sections["Debrief"]) { p.debrief.summary = sections["Debrief"]; found.push("Debrief"); }
+      });
+      toast(found.length ? `Pulled ${found.join(", ")} from ${state.session}` : `No pipeline sections found in ${state.session}`);
+    } catch (err) {
+      toast(`Couldn't read sections: ${err.message}`, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  async function generateRecap() {
+    const sources = activeRecapSources();
+    if (!sources.length) return toast("Select at least one previous session note", true);
+    const key = "llm-recap";
+    const ai = activeAiConfig();
+    state.pending.add(key);
+    render();
+    try {
+      const res = await postJson("/api/llm/recap", {
+        sessions: sources,
+        extraContext: state.pipelineUi.recapExtra,
+        ai,
+      });
+      savePipeline((p) => {
+        p.recapSources = sources;
+        p.recap = {
+          playerRecap: res.playerRecap || "",
+          dmThreads: res.dmThreads || [],
+          cliffhanger: res.cliffhanger || "",
+          suggestedStrongStart: res.suggestedStrongStart || "",
+          generatedFrom: res.generatedFrom || sources,
+          updatedAt: res.updatedAt || "",
+        };
+      });
+      toast(`Generated recap via ${res.harness || ai.harness}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  async function generateDebriefSummary() {
+    const key = "llm-debrief";
+    const ai = activeAiConfig();
+    state.pending.add(key);
+    render();
+    try {
+      const p = state.pipeline;
+      const res = await postJson("/api/llm/debrief-summary", {
+        session: state.session || "Current Session",
+        stars: p.debrief.stars,
+        wishes: p.debrief.wishes,
+        nextDirection: p.debrief.nextDirection,
+        scratchpad: p.scratchpad,
+        revealedSecrets: p.secrets.filter((s) => s.revealed).map((s) => s.text),
+        unrevealedSecrets: p.secrets.filter((s) => !s.revealed).map((s) => s.text),
+        ai,
+      });
+      savePipeline((pipe) => { pipe.debrief.summary = res.summary || ""; });
+      toast(`Drafted archival summary via ${res.harness || ai.harness}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  function formatRecapMarkdown(recap) {
+    const parts = [];
+    if (recap.playerRecap?.trim()) parts.push(recap.playerRecap.trim());
+    if (recap.cliffhanger?.trim()) parts.push(`### Where We Left Off\n\n${recap.cliffhanger.trim()}`);
+    if (recap.dmThreads?.length) {
+      const lines = recap.dmThreads.map((t) => `- [${t.done ? "x" : " "}] **${t.title}**${t.detail ? ` — ${t.detail}` : ""}`);
+      parts.push(`### Open Threads\n\n${lines.join("\n")}`);
+    }
+    return parts.join("\n\n");
+  }
+
+  function formatSecretsMarkdown(secrets) {
+    return secrets.map((s) => `- [${s.revealed ? "x" : " "}] ${s.text}`).join("\n");
+  }
+
+  function formatScratchpadMarkdown(items) {
+    return items.map((i) => `- **[${i.kind.toUpperCase()}]** ${i.text}${i.ts ? ` _(${i.ts})_` : ""}`).join("\n");
+  }
+
+  function formatDebriefMarkdown(debrief) {
+    const parts = [];
+    if (debrief.summary?.trim()) parts.push(debrief.summary.trim());
+    if (debrief.stars?.trim()) parts.push(`### Stars\n\n${debrief.stars.trim()}`);
+    if (debrief.wishes?.trim()) parts.push(`### Wishes\n\n${debrief.wishes.trim()}`);
+    if (debrief.nextDirection?.trim()) parts.push(`### Next Session Direction\n\n${debrief.nextDirection.trim()}`);
+    return parts.join("\n\n");
+  }
+
+  async function validateAllEncounters() {
+    if (!state.foundryConnected) return toast("Connect Foundry to validate encounters", true);
+    if (!state.encounters?.length) return toast("No encounters in the selected session", true);
+    const key = "preflight-validate";
+    state.pending.add(key);
+    render();
+    const results = {};
+    let fallbackNotice = false;
+    try {
+      for (const e of state.encounters) {
+        if (!e.found) {
+          results[e.name] = { ok: false, error: "Encounter note missing from vault" };
+          continue;
+        }
+        const reply = await sendCommand("validateEncounter", { scene: e.scene || "", npcs: e.npcs || [] });
+        if (reply.ok) {
+          results[e.name] = reply.result;
+        } else if (/Unknown command/i.test(reply.error || "")) {
+          fallbackNotice = true;
+          const sceneMatch = !e.scene || state.scenes.some((s) => s.id === e.scene || s.name.trim().toLowerCase() === e.scene.trim().toLowerCase());
+          results[e.name] = {
+            ok: sceneMatch,
+            fallback: true,
+            scene: !e.scene ? { ok: true, skipped: true } : sceneMatch ? { ok: true, name: e.scene } : { ok: false, error: `No Foundry scene named ${e.scene}` },
+            npcs: (e.npcs || []).map((t) => ({ target: t, name: t.split("/").pop(), ok: true, unchecked: true })),
+          };
+        } else {
+          results[e.name] = { ok: false, error: reply.error };
+        }
+      }
+      state.pipelineUi.preflightChecks = results;
+      toast(fallbackNotice ? "Scenes checked (reload Foundry with F5 for full actor/portrait validation)" : "Pre-flight validation complete");
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  async function syncMissingFromPreflight() {
+    const checks = state.pipelineUi.preflightChecks || {};
+    const targets = [...new Set(
+      Object.values(checks).flatMap((r) => (r.npcs || []).filter((n) => n.missing).map((n) => n.target))
+    )];
+    if (!targets.length) return toast("No missing actors to sync");
+    const key = "preflight-sync";
+    state.pending.add(key);
+    render();
+    let synced = 0;
+    try {
+      for (const target of targets) {
+        await syncNpc(target);
+        synced++;
+      }
+      toast(`Synced ${synced} NPC${synced === 1 ? "" : "s"} to Foundry`);
+    } catch (err) {
+      toast(`Sync failed: ${err.message}`, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+      if (synced) validateAllEncounters();
+    }
+  }
+
+  async function saveEncounterMeta(edit) {
+    const key = `encmeta:${edit.path}`;
+    state.pending.add(key);
+    render();
+    try {
+      const res = await postJson("/api/vault/encounter-meta", { path: edit.path, scene: edit.scene, npcs: edit.npcs });
+      state.pipelineUi.editingEncounter = null;
+      if (res.dryRun) {
+        toast(`[Debug] Logged Scene / NPCs update for ${edit.path}`);
+      } else {
+        toast("Updated encounter Scene / NPCs in vault");
+        if (state.session) await loadSession(state.session);
+      }
+    } catch (err) {
+      toast(`Couldn't update encounter: ${err.message}`, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  async function promoteScratchNpc(form) {
+    const key = `promote:${form.id}`;
+    state.pending.add(key);
+    render();
+    try {
+      const res = await postJson("/api/vault/npc-create", {
+        name: form.name,
+        race: form.race,
+        occupation: form.occupation,
+        faction: form.faction,
+        location: form.location,
+        notes: form.notes,
+      });
+      savePipeline((p) => {
+        const item = p.scratchpad.find((i) => i.id === form.id);
+        if (item) item.promoted = true;
+      });
+      state.pipelineUi.promoteItem = null;
+      if (res.dryRun) {
+        toast(`[Debug] Logged new NPC note ${res.path}`);
+      } else {
+        loadNpcs();
+        toast(`Created ${res.path}`);
+      }
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  async function createNextSessionNote() {
+    const name = (state.pipelineUi.nextSessionName || suggestNextSessionName(state.session)).trim();
+    if (!name) return toast("Enter a session note name", true);
+    const p = state.pipeline;
+    const unrevealed = p.secrets.filter((s) => !s.revealed);
+    const lines = [`# ${name}`, ""];
+    if (p.debrief.nextDirection?.trim()) {
+      lines.push("## Direction", "", p.debrief.nextDirection.trim(), "");
+    }
+    lines.push("## Recap", "", "_Run Step 1 in DM Companion to generate._", "");
+    lines.push("## Strong Start", "", "", "## Secrets & Clues", "");
+    if (unrevealed.length) {
+      unrevealed.forEach((s) => lines.push(`- [ ] ${s.text}`));
+      lines.push("");
+    }
+    lines.push("## Encounters", "", "");
+
+    const key = "create-next-session";
+    state.pending.add(key);
+    render();
+    try {
+      const res = await postJson("/api/vault/session-create", { name, content: lines.join("\n") });
+      state.pipelineUi.nextSessionName = null;
+      if (res.dryRun) {
+        toast(`[Debug] Logged new session note ${res.path}`);
+      } else {
+        state.sessions = res.sessions;
+        toast(`Created ${res.path}`);
+        await loadSession(res.session);
+      }
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      state.pending.delete(key);
+      render();
+    }
+  }
+
+  async function resetPipelineCycle() {
+    if (!(await confirmDialog("Start a new session cycle?", "Resets pipeline progress, scratchpad, and debrief back to Step 1 (Recap)."))) return;
+    const carry = state.pipelineUi.carryUnrevealed;
+    const prevSession = state.session;
+    savePipeline((p) => {
+      const keptSecrets = carry ? p.secrets.filter((s) => !s.revealed).map((s) => ({ ...s, revealed: false })) : [];
+      p.step = 1;
+      p.completedSteps = [];
+      p.recapSources = prevSession ? [prevSession] : [];
+      p.recap = { playerRecap: "", dmThreads: [], cliffhanger: "", suggestedStrongStart: "", generatedFrom: [], updatedAt: "" };
+      p.partyFocus = [];
+      p.strongStart = { text: "", scene: "" };
+      p.secrets = keptSecrets;
+      p.encounterChecks = {};
+      p.scratchpad = [];
+      p.debrief = { stars: "", wishes: "", nextDirection: "", summary: "" };
+    });
+    state.pipelineUi.preflightChecks = null;
+    toast("Pipeline reset — ready for Step 1: Recap");
+  }
+
+  function renderPipeline(root) {
+    const p = state.pipeline;
+    const stepMeta = PIPELINE_STEPS[(p.step || 1) - 1] || PIPELINE_STEPS[0];
+    const doneSet = new Set(p.completedSteps || []);
+    const wrap = el("div", "mx-auto max-w-6xl");
+    root.append(wrap);
+
+    // Top 8-step interactive stepper bar
+    const stepperWrap = el("div", "mb-4 rounded-box border border-secondary/20 bg-base-100 p-3 shadow-lg");
+    const stepperRow = el("div", "stepper-scroll flex items-stretch gap-1.5 overflow-x-auto pb-1");
+    for (const s of PIPELINE_STEPS) {
+      const active = s.num === p.step;
+      const done = doneSet.has(s.num);
+      const btn = el("button",
+        "group flex min-w-[7.25rem] flex-1 flex-col items-start rounded-md border px-2.5 py-2 text-left transition cursor-pointer " +
+        (active ? "border-primary bg-primary/15 shadow shadow-primary/20"
+          : done ? "border-success/35 bg-success/5 hover:border-success/70"
+          : "border-secondary/15 bg-base-200/50 hover:border-secondary/45"));
+      btn.type = "button";
+      btn.onclick = () => goToStep(s.num);
+      const top = el("div", "flex w-full items-center gap-1.5");
+      const numBadge = el("span",
+        "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold " +
+        (active ? "bg-primary text-primary-content"
+          : done ? "bg-success text-success-content"
+          : "bg-base-300 text-base-content/70"));
+      if (done && !active) numBadge.append(icon(ICONS.check, "h-3 w-3"));
+      else numBadge.textContent = String(s.num);
+      top.append(numBadge, el("span", "text-[10px] uppercase tracking-[0.14em] text-base-content/50 truncate", s.phase));
+      btn.append(top);
+      btn.append(el("div", `mt-1 font-display text-xs font-semibold tracking-wide truncate w-full ${active ? "text-primary-content" : done ? "text-success" : "text-secondary"}`, s.short));
+      stepperRow.append(btn);
+    }
+    stepperWrap.append(stepperRow);
+
+    // Active step header strip
+    const head = el("div", "mt-3 flex flex-wrap items-center gap-3 border-t border-secondary/15 pt-3");
+    const titleBox = el("div", "min-w-0 flex-1");
+    titleBox.append(el("div", "font-display text-lg font-bold tracking-wide text-secondary", `Step ${stepMeta.num}: ${stepMeta.title}`));
+    titleBox.append(el("p", "text-sm text-base-content/65", stepMeta.subtitle));
+    head.append(titleBox);
+    const headActions = el("div", "flex flex-wrap items-center gap-2");
+    headActions.append(button(`AI: ${activeAiConfig().harness}`,
+      `btn-xs ${state.pipelineUi.showAiSettings ? "btn-primary" : "btn-outline btn-primary"}`, () => {
+        state.pipelineUi.showAiSettings = !state.pipelineUi.showAiSettings;
+        if (state.pipelineUi.showAiSettings) loadAiHarnesses();
+        render();
+      }, { iconPath: ICONS.sparkles, title: "Switch AI CLI harness (agy, claude, codex, custom)" }));
+    headActions.append(modelSelectControl());
+    if (state.session) {
+      headActions.append(button("Pull from Note", "btn-xs btn-ghost", pullSessionSectionsIntoPipeline, {
+        iconPath: ICONS.download, key: "pull-sections", title: `Import existing ## sections from ${state.session}.md`,
+      }));
+    }
+    headActions.append(button(doneSet.has(stepMeta.num) ? "Completed" : "Mark done",
+      `btn-xs ${doneSet.has(stepMeta.num) ? "btn-success btn-soft" : "btn-outline btn-secondary"}`,
+      () => toggleStepDone(stepMeta.num), { iconPath: ICONS.check }));
+    head.append(headActions);
+    stepperWrap.append(head);
+    if (state.pipelineUi.showAiSettings) stepperWrap.append(renderAiSettingsPanel());
+    wrap.append(stepperWrap);
+
+    // Step body
+    const body = el("div", "mb-6");
+    wrap.append(body);
+    const stepRenderers = {
+      1: renderStepRecap,
+      2: renderStepPartyClocks,
+      3: renderStepStartSecrets,
+      4: renderStepEncounters,
+      5: renderStepPreflight,
+      6: renderStepRunSession,
+      7: renderStepDebrief,
+      8: renderStepArchive,
+    };
+    (stepRenderers[p.step] || renderStepRecap)(body);
+
+    // Bottom Prev / Next footer
+    const foot = el("div", "flex flex-wrap items-center justify-between gap-2 rounded-box border border-secondary/20 bg-base-100 p-3 shadow");
+    foot.append(button(p.step > 1 ? `← ${PIPELINE_STEPS[p.step - 2].short}` : "Start of cycle",
+      "btn-sm btn-ghost font-display", () => goToStep(p.step - 1), { disabled: p.step <= 1 }));
+    foot.append(el("span", "text-xs text-base-content/50",
+      `${doneSet.size} of 8 steps marked complete · Target note: ${state.session || "None"}`));
+    if (p.step < 8) {
+      foot.append(button(`Complete & Next: ${PIPELINE_STEPS[p.step].short} →`,
+        "btn-sm btn-primary font-display", () => completeAndNext(p.step)));
+    } else {
+      foot.append(button("Start Next Cycle", "btn-sm btn-secondary font-display", resetPipelineCycle, { iconPath: ICONS.reset }));
+    }
+    wrap.append(foot);
+  }
+
+  function renderAiSettingsPanel({ embedded = false } = {}) {
+    const cfg = activeAiConfig();
+    const list = state.aiHarnesses?.length ? state.aiHarnesses : [
+      { id: "agy", label: "Antigravity (agy)", defaultBin: "agy", description: "Google Antigravity CLI" },
+      { id: "claude", label: "Claude Code (claude)", defaultBin: "claude", description: "Anthropic Claude CLI" },
+      { id: "codex", label: "OpenAI Codex (codex)", defaultBin: "codex", description: "OpenAI Codex CLI" },
+      { id: "custom", label: "Custom CLI", defaultBin: "", description: "Custom command template" },
+    ];
+    const box = el("div", embedded
+      ? "rounded-box border border-secondary/20 bg-base-100 p-4 shadow"
+      : "mt-3 rounded-md border border-primary/35 bg-base-200/70 p-3");
+    const top = el("div", "mb-2 flex items-center justify-between gap-2");
+    top.append(el("div", "font-display text-xs uppercase tracking-[0.18em] text-primary", "AI CLI Harness"));
+    if (!embedded) {
+      const rightBtns = el("div", "flex items-center gap-1");
+      rightBtns.append(button("Custom Instructions →", "btn-xs btn-ghost text-secondary", () => {
+        state.pipelineUi.showAiSettings = false;
+        setView("settings");
+      }));
+      rightBtns.append(button("", "btn-xs btn-ghost btn-square", () => { state.pipelineUi.showAiSettings = false; render(); }, { iconPath: ICONS.close, title: "Close" }));
+      top.append(rightBtns);
+    }
+    box.append(top);
+
+    const grid = el("div", "grid gap-2 sm:grid-cols-2 lg:grid-cols-4");
+    for (const h of list) {
+      const selected = cfg.harness === h.id;
+      const card = el("button",
+        "flex flex-col items-start gap-1 rounded-md border p-2.5 text-left transition cursor-pointer " +
+        (selected ? "border-primary bg-primary/15" : "border-secondary/20 bg-base-100 hover:border-secondary/60"));
+      card.type = "button";
+      card.onclick = () => {
+        const nextCfg = { ...activeAiConfig(), harness: h.id, model: h.id === cfg.harness ? cfg.model : "" };
+        savePipeline((pipe) => { pipe.ai = nextCfg; });
+        loadAiModels(nextCfg);
+      };
+      const row = el("div", "flex w-full items-center justify-between gap-1");
+      row.append(el("span", "font-display text-xs font-semibold text-secondary", h.label));
+      if (h.installed !== undefined && h.id !== "custom") {
+        row.append(el("span", `badge badge-xs ${h.installed ? "badge-success badge-soft" : "badge-ghost"}`, h.installed ? "Installed" : "Not on PATH"));
+      }
+      card.append(row, el("span", "text-[11px] leading-snug text-base-content/60", h.description));
+      grid.append(card);
+    }
+    box.append(grid);
+
+    const fields = el("div", "mt-3 grid gap-2 sm:grid-cols-2");
+    const mLbl = el("label", "flex flex-col gap-1 text-xs");
+    mLbl.append(el("span", "font-display uppercase tracking-wider text-secondary/80", "Model Override (optional)"));
+    const mIn = el("input", "input input-sm w-full");
+    mIn.placeholder = "Leave blank to use CLI default";
+    mIn.value = cfg.model || "";
+    mIn.dataset.key = "ai-model";
+    mIn.oninput = () => savePipeline((pipe) => { pipe.ai = { ...(pipe.ai || activeAiConfig()), model: mIn.value }; }, { silent: true, debounced: true });
+    mLbl.append(mIn);
+    fields.append(mLbl);
+
+    if (cfg.harness === "custom") {
+      const cLbl = el("label", "flex flex-col gap-1 text-xs");
+      cLbl.append(el("span", "font-display uppercase tracking-wider text-secondary/80", "Custom Command Template"));
+      const cIn = el("input", "input input-sm w-full font-mono text-xs");
+      cIn.placeholder = "my-cli --schema {schema_file} -o {output_file}";
+      cIn.value = cfg.customCommand || "";
+      cIn.dataset.key = "ai-custom";
+      cIn.oninput = () => savePipeline((pipe) => { pipe.ai = { ...(pipe.ai || activeAiConfig()), customCommand: cIn.value }; }, { silent: true, debounced: true });
+      cLbl.append(cIn);
+      fields.append(cLbl);
+    } else {
+      const bLbl = el("label", "flex flex-col gap-1 text-xs");
+      bLbl.append(el("span", "font-display uppercase tracking-wider text-secondary/80", "Binary Path Override (optional)"));
+      const bIn = el("input", "input input-sm w-full font-mono text-xs");
+      bIn.placeholder = `Default: ${cfg.harness}`;
+      bIn.value = cfg.binary || "";
+      bIn.dataset.key = "ai-binary";
+      bIn.oninput = () => savePipeline((pipe) => { pipe.ai = { ...(pipe.ai || activeAiConfig()), binary: bIn.value }; }, { silent: true, debounced: true });
+      bLbl.append(bIn);
+      fields.append(bLbl);
+    }
+    box.append(fields);
+    if (cfg.harness === "custom") {
+      box.append(el("p", "mt-1.5 text-[11px] text-base-content/55",
+        "Placeholders: {prompt}, {schema_file}, {schema_json}, {output_file}, {model}. Prompt & notes are piped on stdin if {prompt} is omitted."));
+    }
+    return box;
+  }
+
+  // --------------------------------------------------------------- settings
+
+  function renderSettings(root) {
+    const cfg = activeAiConfig();
+    const wrap = el("div", "mx-auto flex max-w-4xl flex-col gap-4");
+    root.append(wrap);
+
+    const head = el("div", "rounded-box border border-secondary/20 bg-base-100 p-4 shadow-lg");
+    head.append(el("h2", "font-display text-xl font-bold tracking-wide text-secondary", "Settings"));
+    head.append(el("p", "mt-0.5 text-sm text-base-content/65", "Global companion preferences persisted in data/pipeline.json (in-memory only while Debug Mode is active)."));
+    wrap.append(head);
+
+    // AI Custom Instructions card
+    const instCard = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    const iHead = el("div", "flex flex-wrap items-center gap-2");
+    iHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", "AI Custom Instructions"));
+    const counter = el("span", "text-xs font-mono text-base-content/50", `${(cfg.customInstructions || "").length} / 4000`);
+    iHead.append(counter);
+    if (cfg.customInstructions) {
+      iHead.append(button("Clear", "btn-xs btn-ghost text-error", () => {
+        savePipeline((pipe) => { pipe.ai = { ...activeAiConfig(), customInstructions: "" }; });
+        toast("Cleared AI custom instructions");
+      }));
+    }
+    instCard.append(iHead);
+    instCard.append(el("p", "text-xs text-base-content/65",
+      "Appended to every AI prompt (Recap & Archival Summary) across all harnesses (agy, claude, codex, custom)."));
+
+    const ta = el("textarea", "textarea textarea-bordered w-full text-sm leading-relaxed");
+    ta.rows = 7;
+    ta.maxLength = 4000;
+    ta.placeholder = "Example: Write recaps in punchy present tense. Always refer to the party as the Lanternbearers. Keep player recaps spoiler-free and highlight unresolved faction clocks in DM threads.";
+    ta.value = cfg.customInstructions || "";
+    ta.dataset.key = "settings-ai-instructions";
+    ta.oninput = () => {
+      counter.textContent = `${ta.value.length} / 4000`;
+      savePipeline((pipe) => { pipe.ai = { ...activeAiConfig(), customInstructions: ta.value }; }, { silent: true, debounced: true });
+    };
+    instCard.append(ta);
+
+    const foot = el("div", "flex items-center justify-between gap-2");
+    foot.append(el("span", "text-xs text-base-content/50", "Auto-saves as you type."));
+    foot.append(button("Save Instructions", "btn-xs btn-primary", () => {
+      savePipeline((pipe) => { pipe.ai = { ...activeAiConfig(), customInstructions: ta.value }; });
+      toast(state.debug ? "[Debug] Saved custom instructions (in-memory only)" : "Saved AI custom instructions");
+    }, { iconPath: ICONS.save }));
+    instCard.append(foot);
+    wrap.append(instCard);
+
+    // AI Harness & Model picker card
+    const harnessPanel = renderAiSettingsPanel({ embedded: true });
+    const modelRow = el("div", "mt-3 flex flex-wrap items-center gap-2 border-t border-secondary/15 pt-3");
+    modelRow.append(el("span", "font-display text-xs uppercase tracking-[0.16em] text-secondary/80", "Active Model:"));
+    modelRow.append(modelSelectControl());
+    harnessPanel.append(modelRow);
+    wrap.append(harnessPanel);
+  }
+
+  // ---- Step 1: Recap & Loose Threads
+  function renderStepRecap(root) {
+    const p = state.pipeline;
+    const sources = activeRecapSources();
+    const grid = el("div", "grid gap-4 lg:grid-cols-3");
+    root.append(grid);
+
+    // Left: source picker + agy trigger
+    const left = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    left.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", "Previous Session Notes"));
+    if (state.sessions === null) {
+      left.append(el("span", "loading loading-dots loading-sm"));
+    } else if (!state.sessions.length) {
+      left.append(el("p", "text-sm text-base-content/60", "No session notes found in Story/Act 1/Sessions."));
+    } else {
+      const list = el("div", "flex max-h-60 flex-col gap-1 overflow-y-auto pr-1");
+      for (const s of [...state.sessions].reverse()) {
+        const checked = sources.includes(s);
+        const row = el("label", `flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm ${checked ? "bg-primary/15 text-base-content" : "hover:bg-base-200"}`);
+        const cb = el("input", "checkbox checkbox-xs checkbox-primary");
+        cb.type = "checkbox";
+        cb.checked = checked;
+        cb.onchange = () => {
+          savePipeline((pipe) => {
+            const cur = new Set(activeRecapSources());
+            if (cb.checked) cur.add(s);
+            else cur.delete(s);
+            pipe.recapSources = [...cur];
+          });
+        };
+        row.append(cb, el("span", "flex-1 truncate", s));
+        if (s === state.session) row.append(el("span", "badge badge-xs badge-ghost", "active"));
+        list.append(row);
+      }
+      left.append(list);
+    }
+
+    const extra = el("textarea", "textarea textarea-bordered w-full text-sm");
+    extra.rows = 2;
+    extra.placeholder = "Optional extra context for the AI (e.g. emphasize faction fallout or a specific PC)…";
+    extra.value = state.pipelineUi.recapExtra;
+    extra.dataset.key = "recap-extra";
+    extra.oninput = () => (state.pipelineUi.recapExtra = extra.value);
+    left.append(extra);
+
+    const hName = activeAiConfig().harness;
+    left.append(button(state.pending.has("llm-recap") ? `Summarizing via ${hName}…` : `Generate Recap (${hName})`,
+      "btn-sm btn-primary w-full font-display tracking-wide", generateRecap,
+      { iconPath: ICONS.sparkles, key: "llm-recap", disabled: !sources.length || state.pending.has("llm-recap") }));
+
+    if (p.recap.generatedFrom?.length) {
+      left.append(el("div", "text-xs text-base-content/50",
+        `Last generated from: ${p.recap.generatedFrom.join(", ")}${p.recap.updatedAt ? ` · ${p.recap.updatedAt.slice(0, 16).replace("T", " ")}` : ""}`));
+    }
+
+    if (p.recap.suggestedStrongStart) {
+      const box = el("div", "mt-1 rounded-md border border-primary/30 bg-primary/10 p-3 text-sm");
+      box.append(el("div", "font-display text-xs uppercase tracking-[0.16em] text-primary", "Suggested Strong Start"));
+      box.append(el("p", "mt-1 text-base-content/90", p.recap.suggestedStrongStart));
+      box.append(button("Send to Step 3", "btn-xs btn-primary btn-soft mt-2", () => {
+        savePipeline((pipe) => { pipe.strongStart.text = pipe.recap.suggestedStrongStart; });
+        toast("Copied to Step 3: Strong Start");
+      }));
+      left.append(box);
+    }
+    grid.append(left);
+
+    // Right 2 cols: Recap editor + Cliffhanger + Loose Threads
+    const right = el("section", "flex flex-col gap-4 lg:col-span-2");
+
+    // Table Recap card
+    const recapCard = el("div", "rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    const rHead = el("div", "mb-2 flex flex-wrap items-center gap-2");
+    rHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", "Player-Facing Recap"));
+    rHead.append(button(state.pipelineUi.recapPreview ? "Edit" : "Preview", "btn-xs btn-ghost", () => {
+      state.pipelineUi.recapPreview = !state.pipelineUi.recapPreview;
+      render();
+    }));
+    rHead.append(button("Copy", "btn-xs btn-ghost", () => {
+      navigator.clipboard.writeText(formatRecapMarkdown(p.recap)).then(() => toast("Recap copied"), () => toast("Couldn't copy", true));
+    }));
+    rHead.append(button("Write ## Recap to Vault", "btn-xs btn-secondary", () =>
+      writeSessionSection("Recap", formatRecapMarkdown(p.recap), "save-recap"),
+      { iconPath: ICONS.save, key: "save-recap", disabled: !state.session }));
+    recapCard.append(rHead);
+
+    if (state.pipelineUi.recapPreview) {
+      const prev = el("div", "md rounded bg-base-200/60 p-4 min-h-36");
+      prev.innerHTML = p.recap.playerRecap ? markdownHtml(p.recap.playerRecap) : "<p class='opacity-50'>No recap written yet.</p>";
+      addShowcaseLinks(prev);
+      recapCard.append(prev);
+    } else {
+      const ta = el("textarea", "textarea textarea-bordered w-full text-base leading-relaxed");
+      ta.rows = 6;
+      ta.placeholder = "- Bullet summary of what happened last session (read aloud or hand to players)…";
+      ta.value = p.recap.playerRecap;
+      ta.dataset.key = "recap-text";
+      ta.oninput = () => savePipeline((pipe) => { pipe.recap.playerRecap = ta.value; }, { silent: true, debounced: true });
+      recapCard.append(ta);
+    }
+
+    // Cliffhanger
+    recapCard.append(el("label", "mt-3 block font-display text-xs uppercase tracking-[0.16em] text-secondary/80", "Where We Left Off (Cliffhanger)"));
+    const cliff = el("textarea", "textarea textarea-bordered mt-1 w-full text-sm");
+    cliff.rows = 2;
+    cliff.placeholder = "Exact scene and moment where last session ended…";
+    cliff.value = p.recap.cliffhanger;
+    cliff.dataset.key = "recap-cliff";
+    cliff.oninput = () => savePipeline((pipe) => { pipe.recap.cliffhanger = cliff.value; }, { silent: true, debounced: true });
+    recapCard.append(cliff);
+    right.append(recapCard);
+
+    // Open Threads card
+    const threadsCard = el("div", "rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    threadsCard.append(el("h3", "mb-2 font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", `Open Threads & Loose Ends (${p.recap.dmThreads.length})`));
+    const addForm = el("form", "mb-3 flex flex-wrap gap-2");
+    addForm.onsubmit = (e) => {
+      e.preventDefault();
+      const t = state.pipelineUi.threadDraft.title.trim();
+      const d = state.pipelineUi.threadDraft.detail.trim();
+      if (!t && !d) return;
+      state.pipelineUi.threadDraft = { title: "", detail: "" };
+      savePipeline((pipe) => {
+        pipe.recap.dmThreads.push({ id: `t${Date.now().toString(36)}`, title: t || d.slice(0, 50), detail: t ? d : "", done: false });
+      });
+    };
+    const tIn = el("input", "input input-sm flex-1 min-w-40");
+    tIn.placeholder = "Thread title (e.g. Duke's debt)";
+    tIn.value = state.pipelineUi.threadDraft.title;
+    tIn.dataset.key = "thread-title";
+    tIn.oninput = () => (state.pipelineUi.threadDraft.title = tIn.value);
+    const dIn = el("input", "input input-sm flex-[2] min-w-48");
+    dIn.placeholder = "Detail or consequence…";
+    dIn.value = state.pipelineUi.threadDraft.detail;
+    dIn.dataset.key = "thread-detail";
+    dIn.oninput = () => (state.pipelineUi.threadDraft.detail = dIn.value);
+    const addBtn = el("button", "btn btn-sm btn-outline btn-secondary", "Add");
+    addBtn.type = "submit";
+    addForm.append(tIn, dIn, addBtn);
+    threadsCard.append(addForm);
+
+    if (!p.recap.dmThreads.length) {
+      threadsCard.append(el("p", "text-sm italic text-base-content/50", "No open threads yet. Generate a recap or add threads manually."));
+    } else {
+      const ul = el("ul", "flex flex-col gap-1.5");
+      for (const th of p.recap.dmThreads) {
+        const li = el("li", `flex items-start gap-2 rounded border border-secondary/10 bg-base-200/40 px-3 py-2 ${th.done ? "opacity-55" : ""}`);
+        const cb = el("input", "checkbox checkbox-xs checkbox-secondary mt-1");
+        cb.type = "checkbox";
+        cb.checked = th.done;
+        cb.onchange = () => savePipeline((pipe) => {
+          const item = pipe.recap.dmThreads.find((x) => x.id === th.id);
+          if (item) item.done = cb.checked;
+        });
+        const text = el("div", "min-w-0 flex-1 text-sm");
+        text.append(el("span", `font-semibold text-secondary ${th.done ? "line-through" : ""}`, th.title));
+        if (th.detail) text.append(el("span", "text-base-content/80", ` — ${th.detail}`));
+        li.append(cb, text, button("", "btn-xs btn-ghost btn-square text-error", () => savePipeline((pipe) => {
+          pipe.recap.dmThreads = pipe.recap.dmThreads.filter((x) => x.id !== th.id);
+        }), { iconPath: ICONS.close, title: "Remove thread" }));
+        ul.append(li);
+      }
+      threadsCard.append(ul);
+    }
+    right.append(threadsCard);
+    grid.append(right);
+  }
+
+  // ---- Step 2: Party, World & Clocks
+  function renderStepPartyClocks(root) {
+    const p = state.pipeline;
+    const focus = new Set(p.partyFocus || []);
+
+    // Party Spotlight section
+    const partySec = el("section", "mb-6");
+    const pHead = el("div", "mb-3 flex flex-wrap items-center gap-2");
+    pHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", "Review Characters & Spotlight Hooks"));
+    if (state.playerDashboard) {
+      pHead.append(button("Player Dashboard", "btn-xs btn-outline btn-secondary", () => openLink(state.playerDashboard, "", false)));
+    }
+    pHead.append(button("Open Relationship Map ↗", "btn-xs btn-ghost ml-auto", () => {
+      if (state.session) {
+        state.mapFilters.session = true;
+        try { localStorage.setItem("dmc-map", JSON.stringify(state.mapFilters)); } catch {}
+      }
+      setView("map");
+    }));
+    partySec.append(pHead);
+
+    if (state.players === null) {
+      partySec.append(emptyState("Loading party…", true));
+    } else if (!state.players.length) {
+      partySec.append(el("p", "text-sm text-base-content/60", "No player notes found in Players/."));
+    } else {
+      const grid = el("div", "grid gap-3 sm:grid-cols-2 xl:grid-cols-3");
+      for (const pc of state.players) {
+        const card = playerCard(pc);
+        const starred = focus.has(pc.name);
+        if (starred) card.classList.add("border-primary", "ring-1", "ring-primary/50");
+        const bar = el("div", "mt-auto flex items-center justify-between border-t border-secondary/15 pt-2");
+        bar.append(button(starred ? "★ Spotlighted" : "Spotlight this session",
+          `btn-xs ${starred ? "btn-primary" : "btn-ghost"}`, (event) => {
+            event.stopPropagation();
+            savePipeline((pipe) => {
+              const s = new Set(pipe.partyFocus || []);
+              if (s.has(pc.name)) s.delete(pc.name);
+              else s.add(pc.name);
+              pipe.partyFocus = [...s];
+            });
+          }));
+        card.append(bar);
+        grid.append(card);
+      }
+      partySec.append(grid);
+    }
+    root.append(partySec);
+
+    // Campaign Clocks section
+    const clockSec = el("section");
+    clockSec.append(el("h3", "mb-3 font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", "Active Fronts & Campaign Clocks"));
+    renderClocks(clockSec);
+    root.append(clockSec);
+  }
+
+  // ---- Step 3: Strong Start & Secrets / Clues
+  function renderStepStartSecrets(root) {
+    const p = state.pipeline;
+    const grid = el("div", "grid gap-4 lg:grid-cols-2");
+    root.append(grid);
+
+    // Strong Start card
+    const ssCard = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    const ssHead = el("div", "flex flex-wrap items-center gap-2");
+    ssHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", "Strong Start"));
+    ssHead.append(button("Write ## Strong Start to Vault", "btn-xs btn-secondary", () => {
+      const body = [p.strongStart.scene ? `**Starting Scene**: ${p.strongStart.scene}` : "", p.strongStart.text].filter(Boolean).join("\n\n");
+      writeSessionSection("Strong Start", body, "save-start");
+    }, { iconPath: ICONS.save, key: "save-start", disabled: !state.session }));
+    ssCard.append(ssHead);
+
+    ssCard.append(el("p", "text-xs text-base-content/60", "Drop the party into motion, tension, or an immediate choice within the first 5 minutes."));
+    const ta = el("textarea", "textarea textarea-bordered w-full text-base leading-relaxed");
+    ta.rows = 6;
+    ta.placeholder = "Describe the sensory hook and immediate pressure that kicks off this session…";
+    ta.value = p.strongStart.text;
+    ta.dataset.key = "strong-start-text";
+    ta.oninput = () => savePipeline((pipe) => { pipe.strongStart.text = ta.value; }, { silent: true, debounced: true });
+    ssCard.append(ta);
+
+    // Optional opening Foundry scene
+    ssCard.append(el("label", "font-display text-xs uppercase tracking-[0.16em] text-secondary/80", "Opening Foundry Scene (optional)"));
+    const sceneRow = el("div", "flex gap-2");
+    const sceneIn = el("input", "input input-sm flex-1");
+    sceneIn.setAttribute("list", "foundry-scene-list");
+    sceneIn.placeholder = state.scenes.length ? "Pick or type a Foundry scene name…" : "Exact Foundry scene name…";
+    sceneIn.value = p.strongStart.scene;
+    sceneIn.dataset.key = "strong-start-scene";
+    sceneIn.oninput = () => savePipeline((pipe) => { pipe.strongStart.scene = sceneIn.value; }, { silent: true, debounced: true });
+    sceneRow.append(sceneIn);
+    if (state.scenes.length) {
+      const dl = el("datalist");
+      dl.id = "foundry-scene-list";
+      state.scenes.forEach((s) => { const opt = el("option"); opt.value = s.name; dl.append(opt); });
+      sceneRow.append(dl);
+    }
+    ssCard.append(sceneRow);
+    grid.append(ssCard);
+
+    // Secrets & Clues card
+    const secCard = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    const secHead = el("div", "flex flex-wrap items-center gap-2");
+    const revealedCount = p.secrets.filter((s) => s.revealed).length;
+    secHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary mr-auto",
+      `Secrets & Clues (${revealedCount}/${p.secrets.length})`));
+    secHead.append(button("Write ## Secrets & Clues to Vault", "btn-xs btn-secondary", () =>
+      writeSessionSection("Secrets & Clues", formatSecretsMarkdown(p.secrets), "save-secrets"),
+      { iconPath: ICONS.save, key: "save-secrets", disabled: !state.session }));
+    secCard.append(secHead);
+    secCard.append(el("p", "text-xs text-base-content/60", "Keep clues modular—not tied to one room or NPC. Check them off in Step 6 wherever players uncover them."));
+
+    const addForm = el("form", "flex gap-2");
+    addForm.onsubmit = (e) => {
+      e.preventDefault();
+      const text = state.pipelineUi.secretDraft.trim();
+      if (!text) return;
+      state.pipelineUi.secretDraft = "";
+      savePipeline((pipe) => {
+        pipe.secrets.push({ id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text, revealed: false });
+      });
+    };
+    const sIn = el("input", "input input-sm flex-1");
+    sIn.placeholder = "Add a secret or clue (Enter to add)…";
+    sIn.value = state.pipelineUi.secretDraft;
+    sIn.dataset.key = "secret-draft";
+    sIn.oninput = () => (state.pipelineUi.secretDraft = sIn.value);
+    const sBtn = el("button", "btn btn-sm btn-primary", "Add");
+    sBtn.type = "submit";
+    addForm.append(sIn, sBtn);
+    secCard.append(addForm);
+
+    if (!p.secrets.length) {
+      secCard.append(el("p", "text-sm italic text-base-content/50", "Aim for 5–10 short, punchy reveals players can discover this session."));
+    } else {
+      const list = el("ul", "flex flex-col gap-1.5");
+      for (const s of p.secrets) {
+        const li = el("li", `flex items-start gap-2 rounded border border-secondary/10 bg-base-200/40 px-3 py-2 ${s.revealed ? "opacity-55" : ""}`);
+        const cb = el("input", "checkbox checkbox-xs checkbox-primary mt-1");
+        cb.type = "checkbox";
+        cb.checked = s.revealed;
+        cb.onchange = () => savePipeline((pipe) => {
+          const item = pipe.secrets.find((x) => x.id === s.id);
+          if (item) item.revealed = cb.checked;
+        });
+        const span = el("span", `flex-1 text-sm ${s.revealed ? "line-through" : ""}`, s.text);
+        li.append(cb, span, button("", "btn-xs btn-ghost btn-square text-error", () => savePipeline((pipe) => {
+          pipe.secrets = pipe.secrets.filter((x) => x.id !== s.id);
+        }), { iconPath: ICONS.close, title: "Remove secret" }));
+        list.append(li);
+      }
+      secCard.append(list);
+    }
+    grid.append(secCard);
+  }
+
+  // ---- Step 4: Encounters, Cast & Stakes
+  function renderStepEncounters(root) {
+    const p = state.pipeline;
+    const bar = el("div", "mb-4 flex flex-wrap items-center gap-2 rounded-box border border-secondary/20 bg-base-100 p-3 shadow");
+    bar.append(el("span", "font-display text-xs uppercase tracking-[0.2em] text-secondary/70", "Session Encounters"));
+    bar.append(el("span", "font-display font-semibold", state.session || "None"));
+    bar.append(button("Browse All NPCs ↗", "btn-xs btn-ghost ml-auto", () => setView("npcs")));
+    bar.append(button("Browse All Scenes ↗", "btn-xs btn-ghost", () => setView("scenes")));
+    root.append(bar);
+
+    if (state.sessions === null || (state.session && state.encounters === null)) return root.append(emptyState("Loading encounters…", true));
+    if (!state.encounters?.length) {
+      return root.append(emptyState(`${state.session || "This session"} has no encounters listed. Add [[links]] under an "Encounters" heading.`));
+    }
+
+    // Datalist for Foundry scenes when editing headers
+    if (state.scenes.length) {
+      const dl = el("datalist");
+      dl.id = "enc-scene-list";
+      state.scenes.forEach((s) => { const opt = el("option"); opt.value = s.name; dl.append(opt); });
+      root.append(dl);
+    }
+
+    const list = el("div", "flex flex-col gap-3");
+    for (const e of state.encounters) {
+      const box = el("div", "rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+      const top = el("div", "flex flex-wrap items-center gap-2");
+      const ready = Boolean(p.encounterChecks[e.name]);
+      const cb = el("input", "checkbox checkbox-sm checkbox-success");
+      cb.type = "checkbox";
+      cb.checked = ready;
+      cb.title = "Mark encounter prepped";
+      cb.onchange = () => savePipeline((pipe) => { pipe.encounterChecks[e.name] = cb.checked; });
+      top.append(cb, el("div", "font-display text-lg font-semibold tracking-wide text-secondary", e.title));
+
+      if (!e.found) {
+        top.append(el("span", "badge badge-sm badge-error badge-soft", "Missing note"));
+        box.append(top);
+        list.append(box);
+        continue;
+      }
+
+      top.append(el("span", `badge badge-sm badge-soft ${e.scene ? "badge-info" : "badge-ghost"}`, e.scene ? `Scene: ${e.scene}` : "No Scene"));
+      top.append(el("span", `badge badge-sm badge-soft ${e.npcs?.length ? "badge-primary" : "badge-ghost"}`,
+        e.npcs?.length ? `${e.npcs.length} NPC${e.npcs.length === 1 ? "" : "s"}` : "No NPCs"));
+      const isEditing = state.pipelineUi.editingEncounter?.path === e.path;
+      top.append(button(isEditing ? "Cancel Edit" : "Edit Scene / NPCs", "btn-xs btn-outline btn-secondary ml-auto", () => {
+        state.pipelineUi.editingEncounter = isEditing ? null : { path: e.path, scene: e.scene || "", npcs: (e.npcs || []).join(", ") };
+        render();
+      }, { iconPath: ICONS.edit }));
+      box.append(top);
+
+      // Inline canonical header editor (writes **Scene** / **NPCs** before first ## heading)
+      if (isEditing) {
+        const ed = state.pipelineUi.editingEncounter;
+        const form = el("form", "mt-3 grid gap-2 rounded-md border border-primary/30 bg-base-200/70 p-3 sm:grid-cols-2");
+        form.onsubmit = (ev) => { ev.preventDefault(); saveEncounterMeta(ed); };
+        const sWrap = el("label", "flex flex-col gap-1 text-xs");
+        sWrap.append(el("span", "font-display uppercase tracking-wider text-secondary/80", "Foundry Scene (exact name or ID)"));
+        const sIn = el("input", "input input-sm w-full");
+        sIn.setAttribute("list", "enc-scene-list");
+        sIn.value = ed.scene;
+        sIn.dataset.key = `ed-scene-${e.name}`;
+        sIn.oninput = () => (ed.scene = sIn.value);
+        sWrap.append(sIn);
+
+        const nWrap = el("label", "flex flex-col gap-1 text-xs");
+        nWrap.append(el("span", "font-display uppercase tracking-wider text-secondary/80", "NPCs (comma-separated vault names)"));
+        const nIn = el("input", "input input-sm w-full");
+        nIn.placeholder = "Slug Marrow, Lady Niyren";
+        nIn.value = ed.npcs;
+        nIn.dataset.key = `ed-npcs-${e.name}`;
+        nIn.oninput = () => (ed.npcs = nIn.value);
+        nWrap.append(nIn);
+
+        const acts = el("div", "sm:col-span-2 flex items-center gap-2 pt-1");
+        acts.append(button("Save to Vault Note", "btn-xs btn-primary", () => saveEncounterMeta(ed), { iconPath: ICONS.save, key: `encmeta:${e.path}` }));
+        acts.append(el("span", "text-xs text-base-content/50", `Writes canonical **Scene** and **NPCs** fields to ${e.path}`));
+        form.append(sWrap, nWrap, acts);
+        box.append(form);
+      }
+
+      // Inline linked NPC cast controls (open drawer, sync to Foundry, toggle showcase)
+      if (e.npcs?.length) {
+        const cast = el("div", "mt-3 flex flex-wrap items-center gap-2");
+        cast.append(el("span", "font-display text-xs uppercase tracking-[0.16em] text-secondary/70", "Cast:"));
+        for (const target of e.npcs) {
+          const shortName = target.split("/").pop();
+          const match = (state.npcs || []).find((n) => n.target.toLowerCase() === target.toLowerCase() || n.name.toLowerCase() === shortName.toLowerCase());
+          const pill = el("div", "flex items-center gap-1 rounded-md border border-secondary/20 bg-base-200/60 px-2 py-1 text-sm");
+          const link = el("button", "text-primary hover:underline cursor-pointer", shortName);
+          link.type = "button";
+          link.onclick = () => openLink(match?.target || target, "", false);
+          pill.append(link);
+          if (match) pill.append(syncNpcButton(match));
+          pill.append(artworkButton(shortName, false));
+          cast.append(pill);
+        }
+        box.append(cast);
+      }
+
+      // Collapsible encounter markdown preview
+      const det = el("details", "mt-2");
+      det.open = state.openEncounters.has(e.name);
+      det.ontoggle = () => (det.open ? state.openEncounters.add(e.name) : state.openEncounters.delete(e.name));
+      det.append(el("summary", "cursor-pointer text-xs uppercase tracking-widest text-base-content/55 hover:text-secondary", "Encounter details"));
+      const md = el("div", "md mt-2 border-t border-secondary/15 pt-3");
+      md.innerHTML = markdownHtml(e.markdown);
+      addShowcaseLinks(md);
+      det.append(md);
+      box.append(det);
+
+      list.append(box);
+    }
+    root.append(list);
+  }
+
+  // ---- Step 5: Foundry Pre-Flight
+  function renderStepPreflight(root) {
+    const p = state.pipeline;
+    const checks = state.pipelineUi.preflightChecks;
+    const grid = el("div", "grid gap-4 lg:grid-cols-2");
+    root.append(grid);
+
+    // Left: Connection & Encounter Validation
+    const left = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    left.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", "1. Foundry & Encounter Validation"));
+
+    const connRow = el("div", "flex items-center justify-between rounded-md border border-secondary/15 bg-base-200/50 px-3 py-2 text-sm");
+    connRow.append(el("span", "", state.foundryConnected
+      ? `Connected to world "${state.foundry.world || "Foundry"}" (v${state.foundry.version || "?"})`
+      : "Foundry VTT is not connected"));
+    connRow.append(el("span", `badge badge-sm ${state.foundryConnected ? "badge-success" : "badge-error"}`, state.foundryConnected ? "Ready" : "Offline"));
+    left.append(connRow);
+
+    const valActions = el("div", "flex flex-wrap gap-2");
+    valActions.append(button("Validate All Encounters", "btn-sm btn-primary", validateAllEncounters,
+      { iconPath: ICONS.check, key: "preflight-validate", disabled: !state.foundryConnected || !state.encounters?.length }));
+    const hasMissing = checks && Object.values(checks).some((r) => (r.npcs || []).some((n) => n.missing));
+    if (hasMissing) {
+      valActions.append(button("Sync Missing NPCs", "btn-sm btn-secondary", syncMissingFromPreflight,
+        { iconPath: ICONS.sync, key: "preflight-sync", disabled: !state.foundryConnected }));
+    }
+    left.append(valActions);
+
+    if (!state.encounters?.length) {
+      left.append(el("p", "text-sm text-base-content/60", "No encounters listed for this session."));
+    } else {
+      const ul = el("ul", "flex flex-col gap-2");
+      for (const e of state.encounters) {
+        const res = checks?.[e.name];
+        const li = el("li", `rounded-md border px-3 py-2 text-sm ${!res ? "border-secondary/15 bg-base-200/40" : res.ok ? "border-success/40 bg-success/10" : "border-error/40 bg-error/10"}`);
+        const row = el("div", "flex items-center justify-between gap-2");
+        row.append(el("span", "font-display font-semibold text-secondary", e.title));
+        row.append(el("span", `badge badge-xs ${!res ? "badge-ghost" : res.ok ? "badge-success" : "badge-error"}`,
+          !res ? "Not checked" : res.ok ? "Valid" : "Issues"));
+        li.append(row);
+        if (res?.error) li.append(el("div", "mt-1 text-xs text-error", res.error));
+        if (res?.scene && !res.scene.ok) li.append(el("div", "mt-1 text-xs text-error", `Scene: ${res.scene.error}`));
+        for (const n of (res?.npcs || []).filter((x) => !x.ok)) {
+          li.append(el("div", "mt-0.5 text-xs text-error", `NPC ${n.name}: ${n.error}`));
+        }
+        ul.append(li);
+      }
+      left.append(ul);
+    }
+    grid.append(left);
+
+    // Right: Table Stage Controls + Launch
+    const right = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    right.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", "2. Stage the Virtual Tabletop"));
+
+    // Landing Scene selector
+    const landBox = el("div", "rounded-md border border-secondary/15 bg-base-200/40 p-3");
+    landBox.append(el("div", "mb-1.5 font-display text-xs uppercase tracking-[0.16em] text-secondary/80", "Landing / Starting Scene"));
+    const landRow = el("div", "flex flex-wrap gap-2");
+    const sel = el("select", "select select-sm flex-1 min-w-44");
+    sel.append(el("option", "", "— Pick a Foundry scene —"));
+    sel.firstChild.value = "";
+    const desired = p.preflight.landingScene || p.strongStart.scene || "";
+    for (const s of state.scenes) {
+      const opt = el("option", "", s.folder ? `${s.folder} / ${s.name}` : s.name);
+      opt.value = s.id;
+      opt.selected = s.id === desired || s.name.toLowerCase() === desired.toLowerCase();
+      sel.append(opt);
+    }
+    sel.onchange = () => savePipeline((pipe) => { pipe.preflight.landingScene = sel.value; });
+    landRow.append(sel);
+    landRow.append(button("Activate Now", "btn-sm btn-outline btn-secondary", () => {
+      const target = state.scenes.find((s) => s.id === sel.value || s.name.toLowerCase() === desired.toLowerCase());
+      if (target) activateScene(target);
+      else toast("Pick a scene first", true);
+    }, { disabled: !state.foundryConnected || !state.scenes.length }));
+    landBox.append(landRow);
+    right.append(landBox);
+
+    // Showcase & Clocks & Combat status rows
+    const shownArt = state.showcase.filter((i) => i.shown).length;
+    const visClocks = state.clocks.filter((c) => c.visible !== false).length;
+
+    const statusRows = [
+      {
+        label: `Showcase: ${shownArt} artwork item${shownArt === 1 ? "" : "s"} currently visible`,
+        btn: button("Clear Showcase", "btn-xs btn-outline", ACTIONS.clearView, { disabled: !shownArt }),
+      },
+      {
+        label: `Clocks: ${visClocks} of ${state.clocks.length} visible to players in Foundry`,
+        btn: button("Edit Clocks", "btn-xs btn-ghost", () => goToStep(2)),
+      },
+      {
+        label: state.combat ? `Combat active (Round ${state.combat.round}, ${state.combat.combatants.length} combatants)` : "No leftover active combat",
+        btn: state.combat ? button("End Leftover Combat", "btn-xs btn-error btn-soft", endCombat) : el("span", "badge badge-xs badge-success", "Clean"),
+      },
+    ];
+    for (const row of statusRows) {
+      const r = el("div", "flex items-center justify-between gap-2 rounded-md border border-secondary/15 bg-base-200/40 px-3 py-2 text-sm");
+      r.append(el("span", "", row.label), row.btn);
+      right.append(r);
+    }
+
+    // Launch Session CTA
+    right.append(button("Launch Session → Enter Live Cockpit", "btn-md btn-primary mt-2 w-full font-display tracking-wide", async () => {
+      const target = state.scenes.find((s) => s.id === (p.preflight.landingScene || "") ||
+        (p.strongStart.scene && s.name.toLowerCase() === p.strongStart.scene.toLowerCase()));
+      if (state.foundryConnected && target && !target.active) {
+        await activateScene(target);
+      }
+      completeAndNext(5);
+    }, { iconPath: ICONS.play }));
+    grid.append(right);
+  }
+
+  // ---- Step 6: Run Session — Live Cockpit
+  function renderStepRunSession(root) {
+    const p = state.pipeline;
+    const ui = state.pipelineUi;
+    const layout = el("div", "grid gap-4 lg:grid-cols-12");
+    root.append(layout);
+
+    // Main left workspace (8 cols)
+    const main = el("div", "flex flex-col gap-3 lg:col-span-8");
+
+    // Cockpit sub-tabs
+    const tabBar = el("div", "flex flex-wrap items-center gap-1.5 rounded-box border border-secondary/20 bg-base-100 p-2 shadow");
+    const tabs = [
+      { id: "flow", label: "Encounters & Start" },
+      { id: "initiative", label: state.combat ? `Initiative (R${state.combat.round || 0})` : "Initiative" },
+      { id: "scenes", label: "Scenes" },
+      { id: "improv", label: "Improv Tables" },
+      { id: "note", label: "Session Note" },
+    ];
+    for (const t of tabs) {
+      tabBar.append(button(t.label, `btn-xs font-display tracking-wide ${ui.cockpitTab === t.id ? "btn-primary" : "btn-ghost"}`, () => {
+        ui.cockpitTab = t.id;
+        if (t.id === "improv") loadImprov();
+        if (t.id === "initiative") loadPlayers();
+        render();
+      }));
+    }
+    main.append(tabBar);
+
+    const pane = el("div");
+    main.append(pane);
+
+    if (ui.cockpitTab === "flow") {
+      if (p.strongStart.text?.trim()) {
+        const ss = el("details", "collapse collapse-arrow mb-3 rounded-box border border-primary/40 bg-base-100 shadow");
+        ss.open = true;
+        ss.append(el("summary", "collapse-title font-display text-sm font-semibold uppercase tracking-[0.16em] text-primary", "Strong Start"));
+        const c = el("div", "collapse-content md text-sm");
+        c.innerHTML = markdownHtml(p.strongStart.text);
+        if (p.strongStart.scene) {
+          const match = state.scenes.find((s) => s.id === p.strongStart.scene || s.name.toLowerCase() === p.strongStart.scene.toLowerCase());
+          if (match) c.append(button(`Activate "${match.name}"`, "btn-xs btn-primary btn-soft mt-2", () => activateScene(match), { disabled: !state.foundryConnected }));
+        }
+        ss.append(c);
+        pane.append(ss);
+      }
+      if (!state.encounters?.length) {
+        pane.append(emptyState(`${state.session || "No session"} has no encounters listed.`));
+      } else {
+        const list = el("div", "flex flex-col gap-3");
+        state.encounters.forEach((e) => list.append(encounterCard(e)));
+        pane.append(list);
+      }
+    } else if (ui.cockpitTab === "initiative") {
+      if (!state.foundryConnected) pane.append(emptyState("Connect Foundry to run the live Initiative tracker."));
+      else renderInitiative(pane);
+    } else if (ui.cockpitTab === "scenes") {
+      if (!state.foundryConnected) pane.append(emptyState("Connect Foundry to browse and activate scenes."));
+      else renderScenes(pane);
+    } else if (ui.cockpitTab === "improv") {
+      renderImprov(pane);
+    } else if (ui.cockpitTab === "note") {
+      renderNotes(pane);
+    }
+    layout.append(main);
+
+    // Pinned Right Rail (4 cols): Secrets + Live Scratchpad + Quick Clocks/Showcase
+    const rail = el("aside", "flex flex-col gap-3 lg:col-span-4");
+
+    // 1. Live Scratchpad ("Hot List")
+    const pad = el("section", "rounded-box border border-secondary/20 bg-base-100 p-3 shadow");
+    const padHead = el("div", "mb-2 flex items-center gap-2");
+    padHead.append(el("h3", "font-display text-xs font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", `Live Scratchpad (${p.scratchpad.length})`));
+    padHead.append(button("Write Vault", "btn-xs btn-secondary btn-soft", () =>
+      writeSessionSection("Live Notes", formatScratchpadMarkdown(p.scratchpad), "save-live"),
+      { iconPath: ICONS.save, key: "save-live", disabled: !state.session || !p.scratchpad.length }));
+    pad.append(padHead);
+
+    const kindRow = el("div", "mb-2 flex flex-wrap gap-1");
+    for (const k of SCRATCH_KINDS) {
+      kindRow.append(button(k.label, `btn-xs ${ui.scratchKind === k.id ? "btn-secondary" : "btn-ghost"}`, () => {
+        ui.scratchKind = k.id;
+        render();
+      }));
+    }
+    pad.append(kindRow);
+
+    const padForm = el("form", "mb-2 flex gap-1.5");
+    padForm.onsubmit = (e) => {
+      e.preventDefault();
+      if (!ui.scratchText.trim()) return;
+      addScratchItem(ui.scratchKind, ui.scratchText);
+      ui.scratchText = "";
+    };
+    const padIn = el("input", "input input-sm flex-1");
+    padIn.placeholder = `Log ${ui.scratchKind} (Enter)…`;
+    padIn.value = ui.scratchText;
+    padIn.dataset.key = "live-scratch";
+    padIn.oninput = () => (ui.scratchText = padIn.value);
+    const padAdd = el("button", "btn btn-sm btn-primary btn-square", "+");
+    padAdd.type = "submit";
+    padForm.append(padIn, padAdd);
+    pad.append(padForm);
+
+    if (p.scratchpad.length) {
+      const list = el("ul", "flex max-h-56 flex-col gap-1 overflow-y-auto pr-1");
+      for (const item of [...p.scratchpad].reverse()) {
+        const kMeta = SCRATCH_KINDS.find((k) => k.id === item.kind) || SCRATCH_KINDS[4];
+        const li = el("li", "flex items-start gap-1.5 rounded bg-base-200/60 px-2 py-1.5 text-xs");
+        li.append(el("span", `badge badge-xs ${kMeta.badge} shrink-0 mt-0.5`, kMeta.label));
+        li.append(el("span", "flex-1 leading-snug", item.text));
+        li.append(button("", "btn-xs btn-ghost btn-square h-5 min-h-0 w-5 text-error", () => savePipeline((pipe) => {
+          pipe.scratchpad = pipe.scratchpad.filter((x) => x.id !== item.id);
+        }), { iconPath: ICONS.close, title: "Remove" }));
+        list.append(li);
+      }
+      pad.append(list);
+    } else {
+      pad.append(el("p", "text-xs italic text-base-content/50", "Jot improvised NPCs, loot given, world shifts, or rulings to triage in Step 7."));
+    }
+    rail.append(pad);
+
+    // 2. Checkable Secrets & Clues
+    const secBox = el("section", "rounded-box border border-secondary/20 bg-base-100 p-3 shadow");
+    const rev = p.secrets.filter((s) => s.revealed).length;
+    secBox.append(el("h3", "mb-2 font-display text-xs font-semibold uppercase tracking-[0.18em] text-secondary", `Secrets & Clues (${rev}/${p.secrets.length})`));
+    if (!p.secrets.length) {
+      secBox.append(el("p", "text-xs italic text-base-content/50", "Add clues in Step 3 to check them off live here."));
+    } else {
+      const list = el("ul", "flex max-h-52 flex-col gap-1 overflow-y-auto");
+      for (const s of p.secrets) {
+        const li = el("label", `flex cursor-pointer items-start gap-2 rounded px-1.5 py-1 text-xs hover:bg-base-200/60 ${s.revealed ? "opacity-50 line-through" : ""}`);
+        const cb = el("input", "checkbox checkbox-xs checkbox-primary mt-0.5");
+        cb.type = "checkbox";
+        cb.checked = s.revealed;
+        cb.onchange = () => savePipeline((pipe) => {
+          const item = pipe.secrets.find((x) => x.id === s.id);
+          if (item) item.revealed = cb.checked;
+        });
+        li.append(cb, el("span", "flex-1 leading-snug", s.text));
+        list.append(li);
+      }
+      secBox.append(list);
+    }
+    rail.append(secBox);
+
+    // 3. Compact Clocks & Showcase Quick Strip
+    const quick = el("section", "rounded-box border border-secondary/20 bg-base-100 p-3 shadow");
+    const qHead = el("div", "mb-2 flex items-center gap-2");
+    qHead.append(el("h3", "font-display text-xs font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", "Clocks & Showcase"));
+    const shownItems = state.showcase.filter((i) => i.shown);
+    qHead.append(button(`Clear Art (${shownItems.length})`, "btn-xs btn-ghost", ACTIONS.clearView, { disabled: !shownItems.length }));
+    quick.append(qHead);
+
+    if (shownItems.length) {
+      const chips = el("div", "mb-2 flex flex-wrap gap-1");
+      for (const item of shownItems) {
+        const chip = el("button", "badge badge-sm badge-secondary badge-soft gap-1 cursor-pointer hover:badge-error");
+        chip.title = "Click to hide from Foundry";
+        chip.textContent = `${item.name} ×`;
+        chip.onclick = () => updateShowcase(item.id, { shown: false });
+        chips.append(chip);
+      }
+      quick.append(chips);
+    }
+
+    if (!state.clocks.length) {
+      quick.append(el("p", "text-xs italic text-base-content/50", "No active clocks."));
+    } else {
+      const cl = el("div", "flex flex-col gap-1.5");
+      for (const c of state.clocks) {
+        const row = el("div", "flex items-center gap-1.5 rounded bg-base-200/50 px-2 py-1 text-xs");
+        row.append(el("span", "flex-1 truncate font-medium", c.name));
+        row.append(el("span", "text-secondary font-mono", `${c.filled}/${c.segments}`));
+        row.append(button("-", "btn-xs btn-ghost px-1.5 h-6 min-h-0", () => updateClock(c.id, { filled: c.filled - 1 }), { disabled: c.filled <= 0 }));
+        row.append(button("+", "btn-xs btn-outline btn-secondary px-1.5 h-6 min-h-0", () => updateClock(c.id, { filled: c.filled + 1 }), { disabled: c.filled >= c.segments }));
+        cl.append(row);
+      }
+      quick.append(cl);
+    }
+    rail.append(quick);
+
+    layout.append(rail);
+  }
+
+  // ---- Step 7: Debrief & Capture
+  function renderStepDebrief(root) {
+    const p = state.pipeline;
+    const ui = state.pipelineUi;
+    const grid = el("div", "grid gap-4 lg:grid-cols-2");
+    root.append(grid);
+
+    // Left: Stars, Wishes & Next Direction
+    const left = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    const lHead = el("div", "flex flex-wrap items-center gap-2");
+    lHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", "Table Debrief"));
+    lHead.append(button("Write ## Debrief to Vault", "btn-xs btn-secondary", () =>
+      writeSessionSection("Debrief", formatDebriefMarkdown(p.debrief), "save-debrief"),
+      { iconPath: ICONS.save, key: "save-debrief", disabled: !state.session }));
+    left.append(lHead);
+
+    const fields = [
+      { key: "stars", label: "Stars (What players loved tonight)", ph: "Favorite moments, standout roleplay, memorable encounters…" },
+      { key: "wishes", label: "Wishes (What they want more of)", ph: "More exploration, spotlight for a PC, specific faction/mystery…" },
+      { key: "nextDirection", label: "Next Session Direction ('Where are you heading next?')", ph: "The party plans to investigate the docks and confront…" },
+    ];
+    for (const f of fields) {
+      left.append(el("label", "font-display text-xs uppercase tracking-[0.16em] text-secondary/80", f.label));
+      const ta = el("textarea", "textarea textarea-bordered w-full text-sm");
+      ta.rows = 3;
+      ta.placeholder = f.ph;
+      ta.value = p.debrief[f.key];
+      ta.dataset.key = `debrief-${f.key}`;
+      ta.oninput = () => savePipeline((pipe) => { pipe.debrief[f.key] = ta.value; }, { silent: true, debounced: true });
+      left.append(ta);
+    }
+    grid.append(left);
+
+    // Right: Scratchpad Triage & Promote Improv NPCs to Vault
+    const right = el("section", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    const rHead = el("div", "flex flex-wrap items-center gap-2");
+    rHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", `Scratchpad Triage (${p.scratchpad.length})`));
+    rHead.append(button("Write ## Live Notes to Vault", "btn-xs btn-secondary", () =>
+      writeSessionSection("Live Notes", formatScratchpadMarkdown(p.scratchpad), "save-live-7"),
+      { iconPath: ICONS.save, key: "save-live-7", disabled: !state.session || !p.scratchpad.length }));
+    right.append(rHead);
+
+    if (ui.promoteItem) {
+      const form = el("form", "flex flex-col gap-2 rounded-md border border-primary/40 bg-base-200/70 p-3");
+      form.onsubmit = (e) => { e.preventDefault(); promoteScratchNpc(ui.promoteItem); };
+      form.append(el("div", "font-display text-xs uppercase tracking-[0.16em] text-primary", "Create Vault Note in NPCs/"));
+      const row1 = el("div", "grid gap-2 sm:grid-cols-2");
+      for (const [k, ph] of [["name", "NPC Name *"], ["race", "Race"], ["occupation", "Occupation / Role"], ["faction", "Faction"], ["location", "Location"]]) {
+        const inp = el("input", "input input-sm w-full");
+        inp.placeholder = ph;
+        inp.value = ui.promoteItem[k] || "";
+        if (k === "name") inp.required = true;
+        inp.dataset.key = `prom-${k}`;
+        inp.oninput = () => (ui.promoteItem[k] = inp.value);
+        row1.append(inp);
+      }
+      form.append(row1);
+      const notes = el("textarea", "textarea textarea-bordered w-full text-sm");
+      notes.rows = 2;
+      notes.placeholder = "Notes / personality / hook…";
+      notes.value = ui.promoteItem.notes || "";
+      notes.dataset.key = "prom-notes";
+      notes.oninput = () => (ui.promoteItem.notes = notes.value);
+      form.append(notes);
+      const acts = el("div", "flex gap-2");
+      acts.append(button("Create NPC Note", "btn-xs btn-primary", () => promoteScratchNpc(ui.promoteItem), { iconPath: ICONS.save, key: `promote:${ui.promoteItem.id}` }));
+      acts.append(button("Cancel", "btn-xs btn-ghost", () => { ui.promoteItem = null; render(); }));
+      form.append(acts);
+      right.append(form);
+    }
+
+    if (!p.scratchpad.length) {
+      right.append(el("p", "text-sm italic text-base-content/50", "No live scratchpad items logged during play."));
+    } else {
+      const ul = el("ul", "flex flex-col gap-2");
+      for (const item of p.scratchpad) {
+        const kMeta = SCRATCH_KINDS.find((k) => k.id === item.kind) || SCRATCH_KINDS[4];
+        const li = el("li", "flex flex-wrap items-center gap-2 rounded border border-secondary/15 bg-base-200/40 px-3 py-2 text-sm");
+        li.append(el("span", `badge badge-xs ${kMeta.badge}`, kMeta.label));
+        li.append(el("span", "flex-1 min-w-40", item.text));
+        if (item.promoted) {
+          li.append(el("span", "badge badge-xs badge-success badge-soft", "In Vault"));
+        } else if (item.kind === "npc") {
+          li.append(button("Promote to NPC Note", "btn-xs btn-outline btn-secondary", () => {
+            const [first, ...rest] = item.text.split(/\s*[—–-]\s*/);
+            ui.promoteItem = { id: item.id, name: first.trim(), race: "", occupation: "", faction: "", location: "", notes: rest.join(" — ").trim() || item.text };
+            render();
+          }));
+        }
+        ul.append(li);
+      }
+      right.append(ul);
+    }
+
+    // Secrets summary
+    const revealed = p.secrets.filter((s) => s.revealed).length;
+    const unrevealed = p.secrets.length - revealed;
+    const secInfo = el("div", "mt-auto rounded-md border border-secondary/15 bg-base-200/40 p-3 text-xs text-base-content/75");
+    secInfo.textContent = `Secrets & Clues: ${revealed} revealed, ${unrevealed} unused (can carry over to next cycle in Step 8).`;
+    right.append(secInfo);
+    grid.append(right);
+  }
+
+  // ---- Step 8: Update World & Archive
+  function renderStepArchive(root) {
+    const p = state.pipeline;
+    const ui = state.pipelineUi;
+    const grid = el("div", "grid gap-4 lg:grid-cols-2");
+    root.append(grid);
+
+    // Left: AI Archival Summary + Foundry Cleanup
+    const left = el("section", "flex flex-col gap-4");
+
+    const sumCard = el("div", "flex flex-col gap-3 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    const sHead = el("div", "flex flex-wrap items-center gap-2");
+    sHead.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary mr-auto", "Archival Session Summary"));
+    const hName = activeAiConfig().harness;
+    sHead.append(button(state.pending.has("llm-debrief") ? `Drafting via ${hName}…` : `Draft (${hName})`, "btn-xs btn-primary",
+      generateDebriefSummary, { iconPath: ICONS.sparkles, key: "llm-debrief" }));
+    sHead.append(button("Write ## Debrief to Vault", "btn-xs btn-secondary", () =>
+      writeSessionSection("Debrief", formatDebriefMarkdown(p.debrief), "save-archive-debrief"),
+      { iconPath: ICONS.save, key: "save-archive-debrief", disabled: !state.session }));
+    sumCard.append(sHead);
+
+    const ta = el("textarea", "textarea textarea-bordered w-full text-sm leading-relaxed");
+    ta.rows = 7;
+    ta.placeholder = "Synthesized summary of what happened this session (powers next week's Step 1 Recap)…";
+    ta.value = p.debrief.summary;
+    ta.dataset.key = "archive-summary";
+    ta.oninput = () => savePipeline((pipe) => { pipe.debrief.summary = ta.value; }, { silent: true, debounced: true });
+    sumCard.append(ta);
+    left.append(sumCard);
+
+    // Foundry Cleanup card
+    const cleanCard = el("div", "flex flex-col gap-2 rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    cleanCard.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", "Foundry Table Cleanup"));
+    const cleanBtns = el("div", "flex flex-wrap gap-2");
+    cleanBtns.append(button("Clear Showcase Art", "btn-sm btn-outline", ACTIONS.clearView,
+      { disabled: !state.showcase.some((i) => i.shown) }));
+    cleanBtns.append(button("End Active Combat", "btn-sm btn-outline btn-error", endCombat,
+      { disabled: !state.foundryConnected || !state.combat }));
+    const landScene = state.scenes.find((s) => s.id === p.preflight.landingScene);
+    if (landScene) {
+      cleanBtns.append(button(`Reset to "${landScene.name}"`, "btn-sm btn-outline btn-secondary", () => activateScene(landScene),
+        { disabled: !state.foundryConnected || landScene.active }));
+    }
+    cleanCard.append(cleanBtns);
+    left.append(cleanCard);
+    grid.append(left);
+
+    // Right: Create Next Session Note + Reset Cycle + Clocks Update
+    const right = el("section", "flex flex-col gap-4");
+
+    const nextCard = el("div", "flex flex-col gap-3 rounded-box border border-primary/35 bg-base-100 p-4 shadow");
+    nextCard.append(el("h3", "font-display text-sm font-semibold uppercase tracking-[0.18em] text-primary", "Seed Next Session Note in Vault"));
+    const nextForm = el("form", "flex flex-wrap gap-2");
+    nextForm.onsubmit = (e) => { e.preventDefault(); createNextSessionNote(); };
+    const nIn = el("input", "input input-sm flex-1 min-w-44");
+    nIn.placeholder = suggestNextSessionName(state.session);
+    nIn.value = ui.nextSessionName ?? suggestNextSessionName(state.session);
+    nIn.dataset.key = "next-session-name";
+    nIn.oninput = () => (ui.nextSessionName = nIn.value);
+    nextForm.append(nIn, button("Create & Switch", "btn-sm btn-primary", createNextSessionNote, { iconPath: ICONS.plus, key: "create-next-session" }));
+    nextCard.append(nextForm);
+    nextCard.append(el("p", "text-xs text-base-content/60", "Creates a new note in Story/Act 1/Sessions/ pre-seeded with Next Direction and unused Secrets & Clues."));
+
+    const resetBox = el("div", "mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-secondary/15 pt-3");
+    const carryLbl = el("label", "flex cursor-pointer items-center gap-2 text-xs");
+    const carryCb = el("input", "checkbox checkbox-xs checkbox-secondary");
+    carryCb.type = "checkbox";
+    carryCb.checked = ui.carryUnrevealed;
+    carryCb.onchange = () => { ui.carryUnrevealed = carryCb.checked; };
+    carryLbl.append(carryCb, "Carry over unrevealed secrets");
+    resetBox.append(carryLbl, button("Reset Pipeline for Next Session", "btn-sm btn-secondary", resetPipelineCycle, { iconPath: ICONS.reset }));
+    nextCard.append(resetBox);
+    right.append(nextCard);
+
+    // Post-session clocks review
+    const clockCardWrap = el("div", "rounded-box border border-secondary/20 bg-base-100 p-4 shadow");
+    clockCardWrap.append(el("h3", "mb-3 font-display text-sm font-semibold uppercase tracking-[0.18em] text-secondary", "Post-Session World Clocks"));
+    renderClocks(clockCardWrap);
+    right.append(clockCardWrap);
+    grid.append(right);
+  }
+
   // ------------------------------------------------------------- utilities
 
   function confirmDialog(title, text) {
@@ -1955,11 +3917,12 @@
     event.preventDefault();
     renderSearchResults();
   });
-  try { currentView = localStorage.getItem("dmc-view") || "scenes"; } catch {}
-  if (!VIEWS[currentView]) currentView = "scenes";
+  try { currentView = localStorage.getItem("dmc-view") || "pipeline"; } catch {}
+  if (!VIEWS[currentView]) currentView = "pipeline";
   loadSessions();
   loadNpcs(); // also marks NPC links in notes with a showcase icon
-  if (currentView === "players" || currentView === "initiative" || currentView === "showcase") loadPlayers();
+  loadAiHarnesses();
+  if (currentView === "pipeline" || currentView === "players" || currentView === "initiative" || currentView === "showcase") loadPlayers();
   connect();
   render();
 </script>
